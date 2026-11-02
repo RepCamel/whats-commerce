@@ -1,0 +1,144 @@
+import {sniffImage} from './image';
+import {DB, type Db} from '../db/db';
+import {and, asc, desc, eq, inArray, ne, sql} from 'drizzle-orm';
+import {listings, photos, saved, type ListingRow} from '../db/schema';
+import {BadRequestException, Inject, Injectable, NotFoundException} from '@nestjs/common';
+import {MAX_PHOTO_BYTES, MAX_PHOTOS, type Listing, type ListingData, type Photo} from '@wc/shared';
+
+const photoCols = {id: photos.id, width: photos.width, height: photos.height, listingId: photos.listingId};
+
+const toListing = (l: ListingRow, ps: Photo[]): Listing => ({
+  id: l.id,
+  brand: l.brand,
+  model: l.model,
+  factory: l.factory,
+  version: l.version,
+  price: l.priceCents / 100,
+  notes: l.notes,
+  status: l.status,
+  photos: ps,
+  createdAt: l.createdAt.toISOString(),
+  updatedAt: l.updatedAt.toISOString(),
+});
+
+const columns = (input: ListingData) => ({
+  brand: input.brand,
+  model: input.model,
+  factory: input.factory,
+  version: input.version,
+  priceCents: Math.round(input.price * 100),
+  notes: input.notes,
+  status: input.status,
+});
+
+@Injectable()
+export class ListingsService {
+  constructor(@Inject(DB) private db: Db) {}
+
+  private async withPhotos(rows: ListingRow[]): Promise<Listing[]> {
+    if (rows.length === 0) return [];
+    const ps = await this.db
+      .select(photoCols)
+      .from(photos)
+      .where(
+        inArray(
+          photos.listingId,
+          rows.map(r => r.id),
+        ),
+      )
+      .orderBy(asc(photos.position), asc(photos.createdAt));
+    const by = new Map<string, Photo[]>();
+    for (const {listingId, ...p} of ps) by.set(listingId, [...(by.get(listingId) ?? []), p]);
+    return rows.map(r => toListing(r, by.get(r.id) ?? []));
+  }
+
+  async list(includeHidden: boolean): Promise<Listing[]> {
+    const rows = await this.db
+      .select()
+      .from(listings)
+      .where(includeHidden ? undefined : ne(listings.status, 'hidden'))
+      .orderBy(sql`${listings.status} = 'sold'`, desc(listings.createdAt));
+    return this.withPhotos(rows);
+  }
+
+  async saved(userId: string): Promise<Listing[]> {
+    const rows = await this.db
+      .select({l: listings})
+      .from(saved)
+      .innerJoin(listings, eq(listings.id, saved.listingId))
+      .where(and(eq(saved.userId, userId), ne(listings.status, 'hidden')))
+      .orderBy(desc(saved.createdAt));
+    return this.withPhotos(rows.map(r => r.l));
+  }
+
+  async get(id: string, includeHidden: boolean): Promise<Listing> {
+    const [row] = await this.db.select().from(listings).where(eq(listings.id, id));
+    if (!row || (row.status === 'hidden' && !includeHidden)) throw new NotFoundException('This listing is no longer available.');
+    const [l] = await this.withPhotos([row]);
+    return l;
+  }
+
+  async create(input: ListingData): Promise<Listing> {
+    const [row] = await this.db.insert(listings).values(columns(input)).returning();
+    return toListing(row, []);
+  }
+
+  async update(id: string, input: ListingData): Promise<Listing> {
+    const [row] = await this.db
+      .update(listings)
+      .set({...columns(input), updatedAt: new Date()})
+      .where(eq(listings.id, id))
+      .returning();
+    if (!row) throw new NotFoundException();
+    return this.get(id, true);
+  }
+
+  async remove(id: string) {
+    await this.db.delete(listings).where(eq(listings.id, id));
+  }
+
+  async addPhoto(listingId: string, data: unknown, width: number, height: number): Promise<Photo> {
+    if (!Buffer.isBuffer(data) || data.length === 0) throw new BadRequestException('Upload a JPEG, PNG, WebP or AVIF image.');
+    if (data.length > MAX_PHOTO_BYTES) throw new BadRequestException('That photo is too large.');
+    const contentType = sniffImage(data);
+    if (!contentType) throw new BadRequestException('Upload a JPEG, PNG, WebP or AVIF image.');
+    await this.get(listingId, true);
+    return this.db.transaction(async tx => {
+      await tx.execute(sql`select 1 from ${listings} where ${listings.id} = ${listingId} for update`);
+      const [{count, next}] = await tx
+        .select({count: sql<number>`count(*)::int`, next: sql<number>`coalesce(max(${photos.position}) + 1, 0)::int`})
+        .from(photos)
+        .where(eq(photos.listingId, listingId));
+      if (count >= MAX_PHOTOS) throw new BadRequestException(`A listing can have up to ${MAX_PHOTOS} photos.`);
+      const [p] = await tx
+        .insert(photos)
+        .values({listingId, position: next, contentType, width, height, data})
+        .returning({id: photos.id, width: photos.width, height: photos.height});
+      await tx.update(listings).set({updatedAt: new Date()}).where(eq(listings.id, listingId));
+      return p;
+    });
+  }
+
+  async removePhoto(listingId: string, photoId: string) {
+    await this.db.delete(photos).where(and(eq(photos.id, photoId), eq(photos.listingId, listingId)));
+    await this.db.update(listings).set({updatedAt: new Date()}).where(eq(listings.id, listingId));
+  }
+
+  async reorder(listingId: string, ids: string[]): Promise<Listing> {
+    await this.db.transaction(async tx => {
+      for (const [position, id] of ids.entries()) {
+        await tx
+          .update(photos)
+          .set({position})
+          .where(and(eq(photos.id, id), eq(photos.listingId, listingId)));
+      }
+      await tx.update(listings).set({updatedAt: new Date()}).where(eq(listings.id, listingId));
+    });
+    return this.get(listingId, true);
+  }
+
+  async photo(id: string) {
+    const [p] = await this.db.select({data: photos.data, contentType: photos.contentType}).from(photos).where(eq(photos.id, id));
+    return p;
+  }
+}
