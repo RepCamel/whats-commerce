@@ -4,7 +4,8 @@ A minimal catalog for rep sellers. Buyers browse listings and tap **Buy on Whats
 
 - **Storefront:** search, brand filters, photo galleries, saved pieces for signed-in buyers.
 - **Listings:** photos, brand, model, factory, version, price, notes, and a status (available, reserved, sold, hidden).
-- **Accounts:** username and password only. The owner can promote buyers to admins; admins manage listings, only the owner changes settings and people.
+- **Holds:** the owner picks who can put a piece on hold from Settings: nobody (Off), any signed-in buyer (Everyone), or only buyers granted the `canReserve` scope in People (Approved Buyers). Holds last a set time (10 minutes by default), cap at 3 per buyer, can't be renewed back-to-back by the same buyer, and end when the piece is marked reserved, sold or hidden. The WhatsApp message tells you the buyer has it on hold.
+- **Accounts:** username and password only. The owner can promote buyers to admins; admins manage listings and approve buyers for holds, only the owner changes settings and roles.
 - **Installer:** a fresh database starts uninstalled (`settings.installed = false`), and every page sends you to `/setup` to name the store, set the WhatsApp number and create the owner account. Once installed, `/setup` is closed.
 
 Built with Bun, NestJS + api-kit, Postgres, SolidJS and design-kit.
