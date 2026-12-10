@@ -1,17 +1,19 @@
 import {me} from '../lib/api';
 import {Glyph} from '../lib/icons';
+import {useNow} from '../lib/clock';
 import {useTitle} from '../lib/title';
-import {cached} from '../lib/catalog';
 import {api, ApiError} from '../lib/api';
-import {staff, store} from '../lib/session';
+import {refetchHolds} from '../lib/holds';
 import {Gallery} from '../components/Gallery';
 import {isSaved, toggleSaved} from '../lib/saved';
 import {buyMessage, waLink} from '../lib/whatsapp';
+import {cached, refetchCatalog} from '../lib/catalog';
 import {listingTitle, type Listing} from '@wc/shared';
 import {useNavigate, useParams} from '@solidjs/router';
-import {createResource, createSignal, For, Show} from 'solid-js';
-import {listingUrl, money, specLine, STATUS_LABEL, STATUS_TONE} from '../lib/format';
-import {Badge, Button, Container, copyText, EmptyState} from '@ex-operato/design-kit';
+import {holdsOffered, staff, store} from '../lib/session';
+import {createEffect, createResource, createSignal, For, Show} from 'solid-js';
+import {Badge, Button, Container, copyText, createAction, EmptyState} from '@ex-operato/design-kit';
+import {clockTime, holdLength, listingUrl, money, specLine, stateOf, STATUS_LABEL, STATUS_TONE, timeLeft} from '../lib/format';
 
 function Specs(p: {l: Listing}) {
   const rows = () =>
@@ -21,7 +23,7 @@ function Specs(p: {l: Listing}) {
       ['Factory', p.l.factory],
       ['Version', p.l.version],
       ['Price', money(p.l.price)],
-      ['Status', STATUS_LABEL[p.l.status]],
+      ['Status', STATUS_LABEL[stateOf(p.l)]],
     ].filter(([, v]) => v);
   return (
     <dl class="specs">
@@ -37,10 +39,33 @@ function Specs(p: {l: Listing}) {
   );
 }
 
-function Detail(p: {l: Listing}) {
+function Detail(p: {l: Listing; onChange: (l: Listing) => void; onExpire: () => void}) {
   const navigate = useNavigate();
+  const now = useNow();
+  const hold = createAction();
   const [shared, setShared] = createSignal(false);
   const sold = () => p.l.status === 'sold';
+  const state = () => stateOf(p.l);
+  const mine = () => !!p.l.hold?.mine;
+  const login = () => navigate(`/login?next=${encodeURIComponent(`/w/${p.l.id}`)}`);
+
+  let lapsed = '';
+  createEffect(() => {
+    const until = p.l.hold?.until;
+    if (until && until !== lapsed && Date.parse(until) <= now()) {
+      lapsed = until;
+      p.onExpire();
+    }
+  });
+
+  const setHold = (method: 'POST' | 'DELETE') => {
+    if (!me()) return login();
+    void hold.run(async () => {
+      p.onChange(await api<Listing>(`/listings/${p.l.id}/hold`, {method}));
+      void refetchHolds();
+      void refetchCatalog();
+    });
+  };
   const url = () => listingUrl(p.l.id);
   const number = () => store()?.whatsapp ?? '';
   const buy = () =>
@@ -58,7 +83,7 @@ function Detail(p: {l: Listing}) {
   };
 
   const save = () => {
-    if (!me()) return navigate(`/login?next=${encodeURIComponent(`/w/${p.l.id}`)}`);
+    if (!me()) return login();
     void toggleSaved(p.l).catch(() => {});
   };
 
@@ -73,18 +98,51 @@ function Detail(p: {l: Listing}) {
         </Show>
         <div class="pdp-price">
           <span>{money(p.l.price)}</span>
-          <Show when={p.l.status !== 'available'}>
-            <Badge tone={STATUS_TONE[p.l.status]}>{STATUS_LABEL[p.l.status]}</Badge>
+          <Show when={state() !== 'available' && !mine()}>
+            <Badge tone={STATUS_TONE[state()]}>{STATUS_LABEL[state()]}</Badge>
           </Show>
         </div>
 
+        <Show when={mine() && p.l.hold}>
+          {h => (
+            <div class="hold-mine" role="status">
+              <div class="hold-head">
+                <b>Held for you</b>
+                <span>{timeLeft(h().until, now())}</span>
+              </div>
+              <p>Message us before {clockTime(h().until)} to buy it. After that it goes back on sale.</p>
+            </div>
+          )}
+        </Show>
+
         <Button href={buy()} target="_blank" rel="noopener" block class={sold() ? 'buy sold' : 'buy'} icon={Glyph.whatsapp()}>
-          {sold() ? 'Ask About Similar Pieces' : p.l.status === 'reserved' ? 'Ask on WhatsApp' : 'Buy on WhatsApp'}
+          {sold() ? 'Ask About Similar Pieces' : state() === 'available' || mine() ? 'Buy on WhatsApp' : 'Ask on WhatsApp'}
         </Button>
+        <Show when={state() === 'available' && holdsOffered()}>
+          <Button variant="gray" block class="hold-btn" disabled={hold.busy()} onClick={() => setHold('POST')}>
+            Hold for {holdLength(store()!.holdMinutes)}
+          </Button>
+        </Show>
+        <Show when={mine()}>
+          <Button variant="plain" block class="hold-btn" disabled={hold.busy()} onClick={() => setHold('DELETE')}>
+            Release Hold
+          </Button>
+        </Show>
+        <Show when={hold.error()}>
+          <p class="dk-error pdp-hint" role="alert">
+            {hold.error()}
+          </p>
+        </Show>
         <p class="pdp-hint">
           {sold()
             ? 'This piece has sold. Message us and we’ll help you find another.'
-            : `Opens WhatsApp with a message to ${store()?.name ?? 'us'} about this piece.`}
+            : state() === 'held' && p.l.hold && !mine()
+              ? p.l.hold.holder
+                ? `Held by ${p.l.hold.holder} until ${clockTime(p.l.hold.until)}.`
+                : `Another buyer has this on hold until ${clockTime(p.l.hold.until)}. Message us to be next in line.`
+              : state() === 'available' && holdsOffered()
+                ? 'A hold keeps this piece off the market while you message us.'
+                : `Opens WhatsApp with a message to ${store()?.name ?? 'us'} about this piece.`}
         </p>
 
         <div class="pdp-actions">
@@ -125,7 +183,7 @@ function Detail(p: {l: Listing}) {
 
 export default function ListingPage() {
   const params = useParams<{id: string}>();
-  const [listing] = createResource(
+  const [listing, {mutate, refetch}] = createResource(
     () => params.id,
     id => api<Listing>(`/listings/${id}`),
   );
@@ -155,7 +213,7 @@ export default function ListingPage() {
           </Show>
         }
       >
-        {l => <Detail l={l()} />}
+        {l => <Detail l={l()} onChange={mutate} onExpire={() => void refetch()} />}
       </Show>
     </Container>
   );

@@ -1,12 +1,19 @@
 import {clearSaved} from './saved';
+import {clearHolds} from './holds';
 import {createResource} from 'solid-js';
 import {api, me, setMe, setToken} from './api';
-import {isStaff, type Session, type Site} from '@wc/shared';
+import {hasScope, isStaff, type Session, type Site} from '@wc/shared';
 
 export const [site, {mutate: setSite}] = createResource(() => api<Site>('/site'));
 
 export const staff = () => isStaff(me()?.role);
 export const owner = () => me()?.role === 'owner';
+
+export const holdsOffered = () => {
+  const policy = store()?.reservations ?? 'off';
+  if (policy === 'off' || staff()) return false;
+  return policy === 'everyone' || hasScope(me(), 'canReserve');
+};
 
 export function signIn(s: Session) {
   setToken(s.token);
@@ -17,6 +24,7 @@ export function signOut() {
   setToken(null);
   setMe(undefined);
   clearSaved();
+  clearHolds();
 }
 
 export const store = () => {

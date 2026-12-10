@@ -456,6 +456,38 @@
   border-color: transparent;
   color: var(--dk-text);
 }
+.hold-btn {
+  margin-top: 10px;
+}
+.hold-mine {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: var(--dk-radius-lg);
+  background: color-mix(in srgb, var(--dk-orange) 12%, transparent);
+}
+.hold-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hold-head b {
+  color: var(--dk-warn-text);
+  font-size: var(--dk-text-md);
+}
+.hold-head span {
+  color: var(--dk-warn-text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.hold-mine p {
+  margin: 4px 0 0;
+  color: var(--dk-text-2);
+  font-size: var(--dk-text-sm);
+}
+.held-grid {
+  margin-bottom: 48px;
+}
 .pdp-hint {
   margin: 10px 0 0;
   color: var(--dk-text-2);
@@ -792,7 +824,11 @@
 .price-symbol {
   color: var(--dk-text-2);
 }
-.status-seg {
+.cell-action {
+  color: var(--dk-tint);
+}
+.status-seg,
+.policy-seg {
   width: 100%;
 }
 .editor-msg {
