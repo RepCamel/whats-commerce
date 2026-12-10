@@ -5,6 +5,8 @@ A minimal catalog for rep sellers. Buyers browse listings and tap **Buy on Whats
 - **Storefront:** search, brand filters, photo galleries, saved pieces for signed-in buyers.
 - **Listings:** photos, brand, model, factory, version, price, notes, and a status (available, reserved, sold, hidden).
 - **Holds:** the owner picks who can put a piece on hold from Settings: nobody (Off), any signed-in buyer (Everyone), or only buyers granted the `canReserve` scope in People (Approved Buyers). Holds last a set time (10 minutes by default), cap at 3 per buyer, can't be renewed back-to-back by the same buyer, and end when the piece is marked reserved, sold or hidden. The WhatsApp message tells you the buyer has it on hold.
+- **Members only and invites:** Settings → Access can lock listings and photos behind sign-in to keep out bots and scrapers. Sign-ups can be open or invite only; staff create invite links in People (one use or unlimited, optionally joining as Trusted), and every member shows which invite they came from.
+- **Purchases:** each Buy tap or hold by a signed-in buyer is logged, and the WhatsApp message carries a permanent `/p/<id>` link that only staff can open. From there the TD marks it Went Through (optionally marking the piece Sold), Backed Out or Dismissed. Buyer profiles (`/u/<id>`) show their record and a Trusted toggle.
 - **Accounts:** username and password only. The owner can promote buyers to admins; admins manage listings and approve buyers for holds, only the owner changes settings and roles.
 - **Installer:** a fresh database starts uninstalled (`settings.installed = false`), and every page sends you to `/setup` to name the store, set the WhatsApp number and create the owner account. Once installed, `/setup` is closed.
 

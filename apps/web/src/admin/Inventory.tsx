@@ -1,11 +1,11 @@
-import {Glyph} from '../lib/icons';
 import {useNow} from '../lib/clock';
 import {useTitle} from '../lib/title';
+import {listingTitle} from '@wc/shared';
+import {Thumb} from '../components/Thumb';
 import {inventory} from './inventory-store';
 import {ListingEditor} from './ListingEditor';
 import {useSearchParams} from '@solidjs/router';
 import {createMemo, createSignal, For, Show} from 'solid-js';
-import {listingTitle, photoUrl, type Listing} from '@wc/shared';
 import {money, specLine, stateOf, STATUS_LABEL, STATUS_TONE, timeLeft, type ListingState} from '../lib/format';
 import {Alert, Badge, Button, Cell, EmptyState, Group, Icon, PageHead, SearchField, Segmented} from '@ex-operato/design-kit';
 
@@ -18,14 +18,6 @@ const FILTERS: {value: Filter; label: string}[] = [
   {value: 'sold', label: 'Sold'},
   {value: 'hidden', label: 'Hidden'},
 ];
-
-function Thumb(p: {l: Listing}) {
-  return (
-    <Show when={p.l.photos[0]} fallback={<span class="thumb thumb-empty">{Glyph.watch()}</span>}>
-      {ph => <img class="thumb" src={photoUrl(ph().id)} alt="" loading="lazy" />}
-    </Show>
-  );
-}
 
 export default function Inventory() {
   useTitle(() => 'Inventory');
@@ -107,7 +99,7 @@ export default function Inventory() {
               <For each={shown()}>
                 {l => (
                   <Cell
-                    lead={<Thumb l={l} />}
+                    lead={<Thumb id={l.photos[0]?.id} />}
                     title={listingTitle(l)}
                     detail={
                       l.hold

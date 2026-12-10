@@ -7,6 +7,7 @@ import {applyTheme, Button, Container, Segmented} from '@ex-operato/design-kit';
 
 const TABS = [
   {value: '/manage', label: 'Inventory'},
+  {value: '/manage/purchases', label: 'Purchases'},
   {value: '/manage/users', label: 'People'},
   {value: '/manage/settings', label: 'Settings'},
 ] as const;
@@ -21,7 +22,7 @@ export default function Manage(p: {children?: JSX.Element}) {
   onMount(() => applyTheme({variant: 'app'}));
   onCleanup(() => applyTheme({variant: 'site'}));
 
-  const tab = () => (TABS.find(t => t.value === location.pathname.replace(/\/$/, ''))?.value ?? '/manage') as Tab;
+  const tab = () => ([...TABS].reverse().find(t => location.pathname.startsWith(t.value))?.value ?? '/manage') as Tab;
 
   return (
     <Show when={token()} fallback={<Navigate href={`/login?next=${encodeURIComponent(location.pathname)}`} />}>

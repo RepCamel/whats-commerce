@@ -10,11 +10,7 @@
 
 .muted {
   color: var(--dk-text-2);
-}
-.center {
-  text-align: center;
-}
-.sr {
+}.sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -824,9 +820,6 @@
 .price-symbol {
   color: var(--dk-text-2);
 }
-.cell-action {
-  color: var(--dk-tint);
-}
 .status-seg,
 .policy-seg {
   width: 100%;
@@ -856,4 +849,72 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+}
+
+.review {
+  max-width: 680px;
+  margin: 0 auto 64px;
+}
+.review-head {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin: 8px 0 28px;
+}
+.review-head h1 {
+  margin: 0 0 4px;
+  font-size: var(--dk-text-xl);
+  letter-spacing: var(--dk-tracking);
+}
+.review-head p {
+  margin: 0 0 8px;
+  color: var(--dk-text-2);
+}
+.review-photo {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--dk-radius-lg);
+  background: var(--dk-fill);
+  object-fit: cover;
+}
+.review-photo.thumb-empty {
+  display: grid;
+  place-items: center;
+  color: var(--dk-text-3);
+}
+.review-actions {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 32px;
+}
+.review-actions .danger-text {
+  color: var(--dk-red);
+}
+.person-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 28px;
+  text-align: center;
+}
+.person-head h1 {
+  margin: 6px 0 0;
+  font-size: var(--dk-text-xl);
+}
+.person-head p {
+  margin: 0;
+  color: var(--dk-text-2);
+}
+.review .dk-stats {
+  margin-bottom: 28px;
+}
+.badges {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.center {
+  text-align: center;
 }

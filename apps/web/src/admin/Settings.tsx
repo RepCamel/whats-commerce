@@ -6,18 +6,32 @@ import {setSite, store} from '../lib/session';
 import {createSignal, For, Show} from 'solid-js';
 import {PasswordSheet} from '../components/PasswordSheet';
 import {Button, Cell, createAction, ListSection, PageHead, Segmented, Toggle} from '@ex-operato/design-kit';
-import {CURRENCIES, HOLD_MINUTES, MAX_HOLDS, SiteSettings, type ReservationPolicy, type Site, type SiteSettingsInput} from '@wc/shared';
+import {
+  CURRENCIES,
+  HOLD_MINUTES,
+  MAX_HOLDS,
+  SiteSettings,
+  type ReservationPolicy,
+  type SignupPolicy,
+  type Site,
+  type SiteSettingsInput,
+} from '@wc/shared';
 
 const POLICIES: {value: ReservationPolicy; label: string}[] = [
   {value: 'off', label: 'Off'},
   {value: 'everyone', label: 'Everyone'},
-  {value: 'approved', label: 'Approved Buyers'},
+  {value: 'approved', label: 'Trusted Buyers'},
+];
+
+const SIGNUPS: {value: SignupPolicy; label: string}[] = [
+  {value: 'open', label: 'Anyone'},
+  {value: 'invite', label: 'Invite Only'},
 ];
 
 const policyFoot = (p: ReservationPolicy, minutes: number) =>
   p === 'off'
     ? 'Buyers message you on WhatsApp to buy. Nothing is held.'
-    : `${p === 'everyone' ? 'Any signed-in buyer' : 'Buyers you approve in People'} can hold an available piece for ${holdLength(minutes).toLowerCase()}, up to ${MAX_HOLDS} at a time. Held pieces show as On Hold to everyone else.`;
+    : `${p === 'everyone' ? 'Any signed-in buyer' : 'Buyers you mark Trusted in People'} can hold an available piece for ${holdLength(minutes).toLowerCase()}, up to ${MAX_HOLDS} at a time. Held pieces show as On Hold to everyone else.`;
 
 export default function Settings() {
   useTitle(() => 'Settings');
@@ -27,7 +41,8 @@ export default function Settings() {
     tagline: s.tagline,
     whatsapp: s.whatsapp,
     currency: s.currency,
-    registration: s.registration,
+    signup: s.signup,
+    private: s.private,
     reservations: s.reservations,
     holdMinutes: s.holdMinutes,
   });
@@ -94,11 +109,30 @@ export default function Settings() {
           </Cell>
         </ListSection>
 
-        <ListSection title="Accounts" foot="When off, only people who already have an account can sign in.">
-          <Cell
-            title="Allow sign-ups"
-            trailing={<Toggle label="Allow sign-ups" checked={form().registration ?? true} onChange={v => patch({registration: v})} />}
-          />
+        <ListSection
+          title="Access"
+          foot={
+            form().private
+              ? 'Only signed-in members can see your listings and photos. Bots and scrapers get nothing.'
+              : 'Anyone can browse your store.'
+          }
+        >
+          <Cell title="Members Only" trailing={<Toggle label="Members Only" checked={!!form().private} onChange={v => patch({private: v})} />} />
+        </ListSection>
+
+        <ListSection
+          title="Sign-ups"
+          foot={
+            form().signup === 'invite'
+              ? 'People join through invite links you create in People.'
+              : form().private
+                ? 'Anyone can create an account and see your store. Switch to Invite Only to keep it private.'
+                : 'Anyone can create an account.'
+          }
+        >
+          <Cell>
+            <Segmented label="Sign-ups" value={form().signup ?? 'open'} options={SIGNUPS} onChange={v => patch({signup: v})} class="policy-seg" />
+          </Cell>
         </ListSection>
 
         <ListSection title="Holds" foot={policyFoot(policy(), minutes())}>

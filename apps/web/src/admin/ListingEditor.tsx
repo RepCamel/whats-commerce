@@ -153,7 +153,7 @@ export function ListingEditor(p: {listing?: Listing; onClose: () => void}) {
           {h => (
             <ListSection title="Hold" foot="Marking it Reserved, Sold or Hidden also ends the hold.">
               <Cell title={`Held by ${h().holder ?? 'a buyer'}`} detail={`Until ${clockTime(h().until)}`} />
-              <Cell onClick={release} disabled={busy()} class="cell-action">
+              <Cell action onClick={release} disabled={busy()}>
                 Release Hold
               </Cell>
             </ListSection>
