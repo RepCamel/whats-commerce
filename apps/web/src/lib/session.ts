@@ -9,6 +9,8 @@ export const [site, {mutate: setSite}] = createResource(() => api<Site>('/site')
 export const staff = () => isStaff(me()?.role);
 export const owner = () => me()?.role === 'owner';
 
+export const locked = () => !!store()?.private && !me();
+
 export const holdsOffered = () => {
   const policy = store()?.reservations ?? 'off';
   if (policy === 'off' || staff()) return false;
@@ -21,6 +23,7 @@ export function signIn(s: Session) {
 }
 
 export function signOut() {
+  void api('/auth/logout', {method: 'POST'}).catch(() => {});
   setToken(null);
   setMe(undefined);
   clearSaved();

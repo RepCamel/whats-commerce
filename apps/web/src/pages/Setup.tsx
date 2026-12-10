@@ -15,7 +15,7 @@ const firstIssue = (r: {success: boolean; error?: {issues: {message: string}[]}}
 export default function Setup() {
   const navigate = useNavigate();
   const [step, setStep] = createSignal(0);
-  const [site, setSiteForm] = createSignal<SiteSettingsInput>({name: '', tagline: '', whatsapp: '', currency: 'USD', registration: true});
+  const [site, setSiteForm] = createSignal<SiteSettingsInput>({name: '', tagline: '', whatsapp: '', currency: 'USD'});
   const [admin, setAdmin] = createSignal({username: '', password: '', confirm: ''});
   const {busy, error, setError, run} = createAction();
   const edit = (k: keyof SiteSettingsInput) => (e: {currentTarget: {value: string}}) => {

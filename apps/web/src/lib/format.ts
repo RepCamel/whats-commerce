@@ -50,6 +50,26 @@ export function clockTime(iso: string) {
 export const specLine = (l: Pick<Listing, 'factory' | 'version'>) => [l.factory, l.version].filter(Boolean).join(' · ');
 
 export const listingUrl = (id: string) => `${location.origin}/w/${id}`;
+export const purchaseUrl = (id: string) => `${location.origin}/p/${id}`;
+export const inviteUrl = (code: string) => `${location.origin}/i/${code}`;
+
+const RELATIVE = new Intl.RelativeTimeFormat(undefined, {numeric: 'auto'});
+export function ago(iso: string, now = Date.now()) {
+  const s = (Date.parse(iso) - now) / 1000;
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['day', 86_400],
+    ['hour', 3600],
+    ['minute', 60],
+  ];
+  for (const [unit, size] of units) if (Math.abs(s) >= size) return RELATIVE.format(Math.round(s / size), unit);
+  return 'just now';
+}
+
+const STAMP = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+export const stamp = (iso: string) => STAMP.format(new Date(iso));
+
+export const OUTCOME_LABEL = {pending: 'Pending', completed: 'Went Through', backed_out: 'Backed Out', dismissed: 'Dismissed'} as const;
+export const OUTCOME_TONE = {pending: 'warn', completed: 'ok', backed_out: 'bad', dismissed: 'neutral'} as const;
 
 const JOINED = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
 export const joined = (iso: string) => JOINED.format(new Date(iso));

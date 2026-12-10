@@ -31,7 +31,7 @@ function messageOf(data: unknown, fallback: string): string {
   return f?.formErrors?.[0] ?? Object.values(f?.fieldErrors ?? {}).flat()[0] ?? fallback;
 }
 
-export async function api<T = unknown>(path: string, init: {method?: string; body?: unknown; raw?: Blob} = {}): Promise<T> {
+export async function api<T = unknown>(path: string, init: {method?: string; body?: unknown; raw?: Blob; keepalive?: boolean} = {}): Promise<T> {
   const t = token();
   const res = await fetch(`/api${path}`, {
     method: init.method ?? (init.body !== undefined || init.raw ? 'POST' : 'GET'),
@@ -40,6 +40,7 @@ export async function api<T = unknown>(path: string, init: {method?: string; bod
       ...(t ? {Authorization: `Bearer ${t}`} : {}),
     },
     body: init.raw ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
+    keepalive: init.keepalive,
   });
   if (res.status === 401 && t) setToken(null);
   if (res.status === 204) return undefined as T;

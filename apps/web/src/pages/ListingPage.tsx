@@ -3,6 +3,7 @@ import {Glyph} from '../lib/icons';
 import {useNow} from '../lib/clock';
 import {useTitle} from '../lib/title';
 import {api, ApiError} from '../lib/api';
+import {purchaseUrl} from '../lib/format';
 import {refetchHolds} from '../lib/holds';
 import {Gallery} from '../components/Gallery';
 import {isSaved, toggleSaved} from '../lib/saved';
@@ -68,10 +69,24 @@ function Detail(p: {l: Listing; onChange: (l: Listing) => void; onExpire: () => 
   };
   const url = () => listingUrl(p.l.id);
   const number = () => store()?.whatsapp ?? '';
+  const [fresh, setFresh] = createSignal(crypto.randomUUID());
+  const tracked = () => !!me() && !staff() && !sold();
+  const ref = () => p.l.purchase ?? fresh();
   const buy = () =>
     sold()
       ? waLink(number(), `Hi! I saw the ${listingTitle(p.l)} has sold. Do you have anything similar?\n\n${url()}`)
-      : waLink(number(), buyMessage(p.l, url()));
+      : waLink(number(), buyMessage(p.l, url(), tracked() ? purchaseUrl(ref()) : undefined));
+  const track = () => {
+    if (!tracked()) return;
+    const id = ref();
+    void api('/purchases', {body: {id, listingId: p.l.id}, keepalive: true}).catch(() => {});
+    if (!p.l.purchase) {
+      setTimeout(() => {
+        p.onChange({...p.l, purchase: id});
+        setFresh(crypto.randomUUID());
+      });
+    }
+  };
 
   const share = async (e: MouseEvent) => {
     const data = {title: listingTitle(p.l), url: url()};
@@ -115,7 +130,7 @@ function Detail(p: {l: Listing; onChange: (l: Listing) => void; onExpire: () => 
           )}
         </Show>
 
-        <Button href={buy()} target="_blank" rel="noopener" block class={sold() ? 'buy sold' : 'buy'} icon={Glyph.whatsapp()}>
+        <Button href={buy()} onClick={track} target="_blank" rel="noopener" block class={sold() ? 'buy sold' : 'buy'} icon={Glyph.whatsapp()}>
           {sold() ? 'Ask About Similar Pieces' : state() === 'available' || mine() ? 'Buy on WhatsApp' : 'Ask on WhatsApp'}
         </Button>
         <Show when={state() === 'available' && holdsOffered()}>

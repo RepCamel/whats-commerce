@@ -1,17 +1,23 @@
 import '@ex-operato/design-kit/styles.css';
 import './styles.css';
+import {me} from './lib/api';
 import Auth from './pages/Auth';
 import Saved from './pages/Saved';
 import Setup from './pages/Setup';
 import Users from './admin/Users';
 import Manage from './admin/Manage';
 import {render} from 'solid-js/web';
+import Invite from './pages/Invite';
 import Catalog from './pages/Catalog';
 import Settings from './admin/Settings';
 import {Shell} from './components/Shell';
-import {owner, site} from './lib/session';
 import Inventory from './admin/Inventory';
+import Purchases from './admin/Purchases';
+import UserDetail from './admin/UserDetail';
 import ListingPage from './pages/ListingPage';
+import MembersOnly from './pages/MembersOnly';
+import {locked, owner, site} from './lib/session';
+import PurchaseDetail from './admin/PurchaseDetail';
 import {Match, Show, Switch, type JSX} from 'solid-js';
 import {Button, EmptyState} from '@ex-operato/design-kit';
 import {Navigate, Route, Router, useLocation, type RouteSectionProps} from '@solidjs/router';
@@ -37,7 +43,13 @@ function Root(p: RouteSectionProps) {
   );
 }
 
-const Storefront = (p: {children?: JSX.Element}) => <Shell>{p.children}</Shell>;
+const Storefront = (p: {children?: JSX.Element}) => (
+  <Shell>
+    <Show when={!locked()} fallback={<Show when={!me.loading}>{<MembersOnly />}</Show>}>
+      {p.children}
+    </Show>
+  </Shell>
+);
 
 render(
   () => (
@@ -45,9 +57,15 @@ render(
       <Route path="/setup" component={Setup} />
       <Route path="/login" component={() => <Auth mode="login" />} />
       <Route path="/register" component={() => <Auth mode="register" />} />
+      <Route path="/i/:code" component={Invite} />
+      <Route path="/p/:id" component={(p: RouteSectionProps) => <Navigate href={`/manage/purchases/${p.params.id}`} />} />
+      <Route path="/u/:id" component={(p: RouteSectionProps) => <Navigate href={`/manage/users/${p.params.id}`} />} />
       <Route path="/manage" component={Manage}>
         <Route path="/" component={Inventory} />
+        <Route path="/purchases" component={Purchases} />
+        <Route path="/purchases/:id" component={PurchaseDetail} />
         <Route path="/users" component={Users} />
+        <Route path="/users/:id" component={UserDetail} />
         <Route
           path="/settings"
           component={() => (

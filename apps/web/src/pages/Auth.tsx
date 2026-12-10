@@ -9,17 +9,19 @@ import {AuthCard, Button, createAction, Field} from '@ex-operato/design-kit';
 
 const safeNext = (next: string | undefined) => (next?.startsWith('/') && !next.startsWith('//') ? next : undefined);
 
-export default function Auth(p: {mode: 'login' | 'register'}) {
+export default function Auth(p: {mode: 'login' | 'register'; invite?: string}) {
   const navigate = useNavigate();
   const [params] = useSearchParams<{next?: string}>();
   const {busy, error, setError, run} = createAction();
   const [username, setUsername] = createSignal('');
   const [password, setPassword] = createSignal('');
   const login = () => p.mode === 'login';
-  const closed = () => !login() && store()?.registration === false;
+  const closed = () => !login() && !p.invite && store()?.signup === 'invite';
+  const open = () => store()?.signup !== 'invite';
   useTitle(() => (login() ? 'Sign In' : 'Create Account'));
 
-  const swap = () => `${login() ? '/register' : '/login'}${params.next ? `?next=${encodeURIComponent(params.next)}` : ''}`;
+  const next = () => (p.invite ? `/i/${p.invite}` : params.next);
+  const swap = () => `${login() ? '/register' : '/login'}${next() ? `?next=${encodeURIComponent(next()!)}` : ''}`;
 
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
@@ -29,9 +31,9 @@ export default function Auth(p: {mode: 'login' | 'register'}) {
       if (!check.success) return setError(check.error.issues[0].message);
     }
     void run(async () => {
-      const s = await api<Session>(login() ? '/auth/login' : '/auth/register', {body: creds});
+      const s = await api<Session>(login() ? '/auth/login' : '/auth/register', {body: login() ? creds : {...creds, invite: p.invite}});
       signIn(s);
-      navigate(safeNext(params.next) ?? (isStaff(s.user.role) ? '/manage' : '/'), {replace: true});
+      navigate((p.invite ? '/' : safeNext(params.next)) ?? (isStaff(s.user.role) ? '/manage' : '/'), {replace: true});
     });
   };
 
@@ -39,14 +41,20 @@ export default function Auth(p: {mode: 'login' | 'register'}) {
     <AuthCard
       logo={<Mark />}
       title={login() ? 'Sign In' : 'Create Account'}
-      lede={login() ? `Welcome back to ${store()?.name ?? 'the store'}.` : 'Save the pieces you love. Just a username and password.'}
+      lede={
+        login()
+          ? `Welcome back to ${store()?.name ?? 'the store'}.`
+          : p.invite
+            ? `You’re invited to ${store()?.name ?? 'the store'}. Pick a username and password. Nothing else needed.`
+            : 'Save the pieces you love. Just a username and password.'
+      }
       error={error()}
     >
       <Show
         when={!closed()}
         fallback={
           <>
-            <p class="auth-note">New accounts aren’t open right now.</p>
+            <p class="auth-note">Joining is by invite. Ask the store for an invite link.</p>
             <Button href="/login" variant="gray" block>
               Sign In Instead
             </Button>
@@ -80,7 +88,7 @@ export default function Auth(p: {mode: 'login' | 'register'}) {
             {busy() ? (login() ? 'Signing In…' : 'Creating…') : login() ? 'Sign In' : 'Create Account'}
           </Button>
         </form>
-        <Show when={login() ? store()?.registration !== false : true}>
+        <Show when={login() ? open() : true}>
           <p class="auth-switch">
             {login() ? 'New here? ' : 'Have an account? '}
             <a href={swap()}>{login() ? 'Create an account' : 'Sign in'}</a>
