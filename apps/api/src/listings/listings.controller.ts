@@ -2,8 +2,8 @@ import {z} from 'zod';
 import {Staff, Viewer} from '../auth/roles';
 import type {Request, Response} from 'express';
 import {ListingsService} from './listings.service';
-import {Public, ZodBody, ZodQuery, type AuthenticatedRequest} from '@ex-operato/api-kit';
-import {isStaff, ListingInput, PhotoOrder, type Listing, type ListingData, type Photo} from '@wc/shared';
+import {ListingInput, PhotoOrder, type Listing, type ListingData, type Photo} from '@wc/shared';
+import {Public, UserId, ZodBody, ZodQuery, type AuthenticatedRequest} from '@ex-operato/api-kit';
 import {Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, Res} from '@nestjs/common';
 
 const Uuid = new ParseUUIDPipe({version: '4'});
@@ -19,13 +19,14 @@ export class ListingsController {
   @Public()
   @Get('listings')
   async list(@Req() req: AuthenticatedRequest, @Query('all') all?: string): Promise<Listing[]> {
-    return this.listings.list(all === '1' && isStaff(await this.viewer.role(req)));
+    const who = await this.viewer.who(req);
+    return this.listings.list(who, all === '1' && !!who?.staff);
   }
 
   @Public()
   @Get('listings/:id')
   async get(@Req() req: AuthenticatedRequest, @Param('id', Uuid) id: string): Promise<Listing> {
-    return this.listings.get(id, isStaff(await this.viewer.role(req)));
+    return this.listings.get(id, await this.viewer.who(req));
   }
 
   @Staff()
@@ -36,8 +37,8 @@ export class ListingsController {
 
   @Staff()
   @Put('listings/:id')
-  update(@Param('id', Uuid) id: string, @ZodBody(ListingInput) body: ListingData): Promise<Listing> {
-    return this.listings.update(id, body);
+  update(@UserId() me: string, @Param('id', Uuid) id: string, @ZodBody(ListingInput) body: ListingData): Promise<Listing> {
+    return this.listings.update(id, body, {id: me, staff: true});
   }
 
   @Staff()
@@ -55,8 +56,8 @@ export class ListingsController {
 
   @Staff()
   @Put('listings/:id/photos')
-  reorder(@Param('id', Uuid) id: string, @ZodBody(PhotoOrder) body: PhotoOrder): Promise<Listing> {
-    return this.listings.reorder(id, body.ids);
+  reorder(@UserId() me: string, @Param('id', Uuid) id: string, @ZodBody(PhotoOrder) body: PhotoOrder): Promise<Listing> {
+    return this.listings.reorder(id, body.ids, {id: me, staff: true});
   }
 
   @Staff()

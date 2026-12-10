@@ -23,7 +23,7 @@ export class SavedController {
   @Put(':id')
   @HttpCode(204)
   async save(@UserId() userId: string, @Param('id', Uuid) listingId: string) {
-    await this.listings.get(listingId, false);
+    await this.listings.get(listingId, undefined);
     await this.db.insert(saved).values({userId, listingId}).onConflictDoNothing();
   }
 

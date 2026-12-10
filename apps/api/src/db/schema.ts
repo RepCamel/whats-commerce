@@ -1,4 +1,5 @@
 import {sql} from 'drizzle-orm';
+import type {Scope} from '@wc/shared';
 import {boolean, customType, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid} from 'drizzle-orm/pg-core';
 
 const at = (name: string) => timestamp(name, {withTimezone: true});
@@ -6,6 +7,7 @@ const bytea = customType<{data: Buffer; driverData: Buffer}>({dataType: () => 'b
 
 export const roleEnum = pgEnum('role', ['owner', 'admin', 'customer']);
 export const statusEnum = pgEnum('listing_status', ['available', 'reserved', 'sold', 'hidden']);
+export const policyEnum = pgEnum('reservation_policy', ['off', 'everyone', 'approved']);
 
 export const settings = pgTable('settings', {
   id: integer('id').primaryKey().default(1),
@@ -15,6 +17,8 @@ export const settings = pgTable('settings', {
   whatsapp: text('whatsapp').notNull().default(''),
   currency: text('currency').notNull().default('USD'),
   registration: boolean('registration').notNull().default(true),
+  reservations: policyEnum('reservations').notNull().default('off'),
+  holdMinutes: integer('hold_minutes').notNull().default(10),
   installedAt: at('installed_at'),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
@@ -26,6 +30,11 @@ export const users = pgTable(
     username: text('username').notNull(),
     passwordHash: text('password_hash').notNull(),
     role: roleEnum('role').notNull().default('customer'),
+    scopes: text('scopes')
+      .array()
+      .$type<Scope[]>()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     createdAt: at('created_at').notNull().defaultNow(),
   },
   t => [uniqueIndex('users_username_lower_idx').on(sql`lower(${t.username})`)],
@@ -77,6 +86,23 @@ export const saved = pgTable(
     createdAt: at('created_at').notNull().defaultNow(),
   },
   t => [primaryKey({columns: [t.userId, t.listingId]})],
+);
+
+export const holds = pgTable(
+  'holds',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    listingId: uuid('listing_id')
+      .notNull()
+      .references(() => listings.id, {onDelete: 'cascade'}),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, {onDelete: 'cascade'}),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+    releasedAt: at('released_at'),
+  },
+  t => [index('holds_listing_idx').on(t.listingId, t.expiresAt), index('holds_user_idx').on(t.userId, t.expiresAt)],
 );
 
 export type UserRow = typeof users.$inferSelect;

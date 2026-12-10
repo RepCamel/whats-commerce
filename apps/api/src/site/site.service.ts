@@ -1,6 +1,7 @@
 import {and, eq} from 'drizzle-orm';
 import {DB, type Db} from '../db/db';
-import {settings} from '../db/schema';
+import {holds, settings} from '../db/schema';
+import {activeHold} from '../listings/holds';
 import {AuthService} from '../auth/auth.service';
 import {ConflictException, Inject, Injectable} from '@nestjs/common';
 import type {InstallData, Session, Site, SiteSettings} from '@wc/shared';
@@ -20,7 +21,16 @@ export class SiteService {
   async site(): Promise<Site> {
     const s = await this.settings();
     if (!s.installed) return {installed: false};
-    return {installed: true, name: s.name, tagline: s.tagline, whatsapp: s.whatsapp, currency: s.currency, registration: s.registration};
+    return {
+      installed: true,
+      name: s.name,
+      tagline: s.tagline,
+      whatsapp: s.whatsapp,
+      currency: s.currency,
+      registration: s.registration,
+      reservations: s.reservations,
+      holdMinutes: s.holdMinutes,
+    };
   }
 
   async install(req: InstallData): Promise<Session> {
@@ -37,10 +47,13 @@ export class SiteService {
   }
 
   async update(next: SiteSettings): Promise<Site> {
-    await this.db
-      .update(settings)
-      .set({...next, updatedAt: new Date()})
-      .where(eq(settings.id, 1));
+    await this.db.transaction(async tx => {
+      await tx
+        .update(settings)
+        .set({...next, updatedAt: new Date()})
+        .where(eq(settings.id, 1));
+      if (next.reservations === 'off') await tx.update(holds).set({releasedAt: new Date()}).where(activeHold);
+    });
     return this.site();
   }
 }

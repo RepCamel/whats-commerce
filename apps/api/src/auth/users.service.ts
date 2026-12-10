@@ -4,7 +4,7 @@ import type {Me, Role} from '@wc/shared';
 import {users, type UserRow} from '../db/schema';
 import {Inject, Injectable} from '@nestjs/common';
 
-export const toMe = (u: UserRow): Me => ({id: u.id, username: u.username, role: u.role});
+export const toMe = (u: UserRow): Me => ({id: u.id, username: u.username, role: u.role, scopes: u.scopes});
 
 @Injectable()
 export class UsersService {

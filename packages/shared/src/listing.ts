@@ -22,6 +22,8 @@ export type PhotoOrder = z.infer<typeof PhotoOrder>;
 
 export type Photo = {id: string; width: number; height: number};
 
+export type Hold = {until: string; mine: boolean; holder?: string};
+
 export type Listing = {
   id: string;
   brand: string;
@@ -32,6 +34,7 @@ export type Listing = {
   notes: string;
   status: ListingStatus;
   photos: Photo[];
+  hold: Hold | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -39,6 +42,7 @@ export type Listing = {
 export const PHOTO_TYPES = ['image/webp', 'image/jpeg', 'image/png', 'image/avif'] as const;
 export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 export const MAX_PHOTOS = 24;
+export const MAX_HOLDS = 3;
 
 export const listingTitle = (l: Pick<Listing, 'brand' | 'model'>) => `${l.brand} ${l.model}`;
 export const photoUrl = (id: string) => `/api/photos/${id}`;

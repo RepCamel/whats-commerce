@@ -1,8 +1,10 @@
-import type {Role} from '@wc/shared';
 import {Reflector} from '@nestjs/core';
 import {UsersService} from './users.service';
+import {isStaff, type Role} from '@wc/shared';
 import {bearerToken, TokenService, type AuthenticatedRequest} from '@ex-operato/api-kit';
 import {type CanActivate, type ExecutionContext, ForbiddenException, Injectable, SetMetadata, UnauthorizedException} from '@nestjs/common';
+
+export type Who = {id: string; staff: boolean} | undefined;
 
 const MIN_ROLE = 'auth:min-role';
 
@@ -37,10 +39,11 @@ export class Viewer {
     private users: UsersService,
   ) {}
 
-  async role(req: AuthenticatedRequest): Promise<Role | undefined> {
+  async who(req: AuthenticatedRequest): Promise<Who> {
     const token = bearerToken(req.headers.authorization);
     if (!token) return undefined;
     const id = await this.tokens.verify(token).catch(() => undefined);
-    return id ? this.users.role(id) : undefined;
+    const role = id ? await this.users.role(id) : undefined;
+    return id && role ? {id, staff: isStaff(role)} : undefined;
   }
 }

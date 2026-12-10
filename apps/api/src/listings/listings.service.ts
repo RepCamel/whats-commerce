@@ -1,13 +1,17 @@
+import {activeHold} from './holds';
 import {sniffImage} from './image';
 import {DB, type Db} from '../db/db';
+import type {Who} from '../auth/roles';
 import {and, asc, desc, eq, inArray, ne, sql} from 'drizzle-orm';
-import {listings, photos, saved, type ListingRow} from '../db/schema';
+import {holds, listings, photos, saved, users, type ListingRow} from '../db/schema';
 import {BadRequestException, Inject, Injectable, NotFoundException} from '@nestjs/common';
-import {MAX_PHOTO_BYTES, MAX_PHOTOS, type Listing, type ListingData, type Photo} from '@wc/shared';
+import {MAX_PHOTO_BYTES, MAX_PHOTOS, type Hold, type Listing, type ListingData, type Photo} from '@wc/shared';
+
+const STAFF: Who = {id: '', staff: true};
 
 const photoCols = {id: photos.id, width: photos.width, height: photos.height, listingId: photos.listingId};
 
-const toListing = (l: ListingRow, ps: Photo[]): Listing => ({
+const toListing = (l: ListingRow, ps: Photo[], hold: Hold | null = null): Listing => ({
   id: l.id,
   brand: l.brand,
   model: l.model,
@@ -17,6 +21,7 @@ const toListing = (l: ListingRow, ps: Photo[]): Listing => ({
   notes: l.notes,
   status: l.status,
   photos: ps,
+  hold: l.status === 'available' ? hold : null,
   createdAt: l.createdAt.toISOString(),
   updatedAt: l.updatedAt.toISOString(),
 });
@@ -35,30 +40,32 @@ const columns = (input: ListingData) => ({
 export class ListingsService {
   constructor(@Inject(DB) private db: Db) {}
 
-  private async withPhotos(rows: ListingRow[]): Promise<Listing[]> {
+  private async hydrate(rows: ListingRow[], who: Who): Promise<Listing[]> {
     if (rows.length === 0) return [];
-    const ps = await this.db
-      .select(photoCols)
-      .from(photos)
-      .where(
-        inArray(
-          photos.listingId,
-          rows.map(r => r.id),
-        ),
-      )
-      .orderBy(asc(photos.position), asc(photos.createdAt));
+    const ids = rows.map(r => r.id);
+    const [ps, hs] = await Promise.all([
+      this.db.select(photoCols).from(photos).where(inArray(photos.listingId, ids)).orderBy(asc(photos.position), asc(photos.createdAt)),
+      this.db
+        .select({listingId: holds.listingId, userId: holds.userId, expiresAt: holds.expiresAt, username: users.username})
+        .from(holds)
+        .innerJoin(users, eq(users.id, holds.userId))
+        .where(and(inArray(holds.listingId, ids), activeHold)),
+    ]);
     const by = new Map<string, Photo[]>();
     for (const {listingId, ...p} of ps) by.set(listingId, [...(by.get(listingId) ?? []), p]);
-    return rows.map(r => toListing(r, by.get(r.id) ?? []));
+    const held = new Map<string, Hold>(
+      hs.map(h => [h.listingId, {until: h.expiresAt.toISOString(), mine: h.userId === who?.id, ...(who?.staff ? {holder: h.username} : {})}]),
+    );
+    return rows.map(r => toListing(r, by.get(r.id) ?? [], held.get(r.id)));
   }
 
-  async list(includeHidden: boolean): Promise<Listing[]> {
+  async list(who: Who, includeHidden: boolean): Promise<Listing[]> {
     const rows = await this.db
       .select()
       .from(listings)
       .where(includeHidden ? undefined : ne(listings.status, 'hidden'))
       .orderBy(sql`${listings.status} = 'sold'`, desc(listings.createdAt));
-    return this.withPhotos(rows);
+    return this.hydrate(rows, who);
   }
 
   async saved(userId: string): Promise<Listing[]> {
@@ -68,13 +75,29 @@ export class ListingsService {
       .innerJoin(listings, eq(listings.id, saved.listingId))
       .where(and(eq(saved.userId, userId), ne(listings.status, 'hidden')))
       .orderBy(desc(saved.createdAt));
-    return this.withPhotos(rows.map(r => r.l));
+    return this.hydrate(
+      rows.map(r => r.l),
+      {id: userId, staff: false},
+    );
   }
 
-  async get(id: string, includeHidden: boolean): Promise<Listing> {
+  async held(userId: string): Promise<Listing[]> {
+    const rows = await this.db
+      .select({l: listings})
+      .from(holds)
+      .innerJoin(listings, eq(listings.id, holds.listingId))
+      .where(and(eq(holds.userId, userId), activeHold, eq(listings.status, 'available')))
+      .orderBy(asc(holds.expiresAt));
+    return this.hydrate(
+      rows.map(r => r.l),
+      {id: userId, staff: false},
+    );
+  }
+
+  async get(id: string, who: Who): Promise<Listing> {
     const [row] = await this.db.select().from(listings).where(eq(listings.id, id));
-    if (!row || (row.status === 'hidden' && !includeHidden)) throw new NotFoundException('This listing is no longer available.');
-    const [l] = await this.withPhotos([row]);
+    if (!row || (row.status === 'hidden' && !who?.staff)) throw new NotFoundException('This listing is no longer available.');
+    const [l] = await this.hydrate([row], who);
     return l;
   }
 
@@ -83,14 +106,22 @@ export class ListingsService {
     return toListing(row, []);
   }
 
-  async update(id: string, input: ListingData): Promise<Listing> {
-    const [row] = await this.db
-      .update(listings)
-      .set({...columns(input), updatedAt: new Date()})
-      .where(eq(listings.id, id))
-      .returning();
-    if (!row) throw new NotFoundException();
-    return this.get(id, true);
+  async update(id: string, input: ListingData, who: Who): Promise<Listing> {
+    await this.db.transaction(async tx => {
+      const [row] = await tx
+        .update(listings)
+        .set({...columns(input), updatedAt: new Date()})
+        .where(eq(listings.id, id))
+        .returning({id: listings.id});
+      if (!row) throw new NotFoundException();
+      if (input.status !== 'available') {
+        await tx
+          .update(holds)
+          .set({releasedAt: new Date()})
+          .where(and(eq(holds.listingId, id), activeHold));
+      }
+    });
+    return this.get(id, who);
   }
 
   async remove(id: string) {
@@ -102,7 +133,7 @@ export class ListingsService {
     if (data.length > MAX_PHOTO_BYTES) throw new BadRequestException('That photo is too large.');
     const contentType = sniffImage(data);
     if (!contentType) throw new BadRequestException('Upload a JPEG, PNG, WebP or AVIF image.');
-    await this.get(listingId, true);
+    await this.get(listingId, STAFF);
     return this.db.transaction(async tx => {
       await tx.execute(sql`select 1 from ${listings} where ${listings.id} = ${listingId} for update`);
       const [{count, next}] = await tx
@@ -124,7 +155,7 @@ export class ListingsService {
     await this.db.update(listings).set({updatedAt: new Date()}).where(eq(listings.id, listingId));
   }
 
-  async reorder(listingId: string, ids: string[]): Promise<Listing> {
+  async reorder(listingId: string, ids: string[], who: Who): Promise<Listing> {
     await this.db.transaction(async tx => {
       for (const [position, id] of ids.entries()) {
         await tx
@@ -134,7 +165,7 @@ export class ListingsService {
       }
       await tx.update(listings).set({updatedAt: new Date()}).where(eq(listings.id, listingId));
     });
-    return this.get(listingId, true);
+    return this.get(listingId, who);
   }
 
   async photo(id: string) {
