@@ -4,15 +4,15 @@ import Auth from './pages/Auth';
 import Saved from './pages/Saved';
 import Setup from './pages/Setup';
 import Users from './admin/Users';
-import {site} from './lib/session';
 import Manage from './admin/Manage';
 import {render} from 'solid-js/web';
 import Catalog from './pages/Catalog';
 import Settings from './admin/Settings';
 import {Shell} from './components/Shell';
+import {owner, site} from './lib/session';
 import Inventory from './admin/Inventory';
 import ListingPage from './pages/ListingPage';
-import {Match, Switch, type JSX} from 'solid-js';
+import {Match, Show, Switch, type JSX} from 'solid-js';
 import {Button, EmptyState} from '@ex-operato/design-kit';
 import {Navigate, Route, Router, useLocation, type RouteSectionProps} from '@solidjs/router';
 
@@ -48,7 +48,14 @@ render(
       <Route path="/manage" component={Manage}>
         <Route path="/" component={Inventory} />
         <Route path="/users" component={Users} />
-        <Route path="/settings" component={Settings} />
+        <Route
+          path="/settings"
+          component={() => (
+            <Show when={owner()} fallback={<Navigate href="/manage" />}>
+              <Settings />
+            </Show>
+          )}
+        />
       </Route>
       <Route path="/" component={Storefront}>
         <Route path="/" component={Catalog} />

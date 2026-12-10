@@ -1,7 +1,8 @@
 import {api, me} from '../lib/api';
 import {joined} from '../lib/format';
 import {useTitle} from '../lib/title';
-import type {UserSummary} from '@wc/shared';
+import {owner, store} from '../lib/session';
+import type {Scope, UserSummary} from '@wc/shared';
 import {createMemo, createResource, createSignal, For, Show} from 'solid-js';
 import {ActionSheet, Avatar, Cell, ListSection, PageHead, SearchField, type SheetAction} from '@ex-operato/design-kit';
 
@@ -25,11 +26,18 @@ export default function Users() {
       .catch(e => setError(e instanceof Error ? e.message : String(e)));
   };
   const setRole = (u: UserSummary, role: 'admin' | 'customer') => () => act(() => api(`/users/${u.id}/role`, {method: 'PUT', body: {role}}));
+  const setScopes = (u: UserSummary, scopes: Scope[]) => () => act(() => api(`/users/${u.id}/scopes`, {method: 'PUT', body: {scopes}}));
+  const approved = (u: UserSummary) => u.scopes.includes('canReserve');
 
   const actions = (): SheetAction[] => {
     const u = picked();
     if (!u) return [];
+    const approval: SheetAction = approved(u)
+      ? {label: 'Remove Hold Approval', run: setScopes(u, [])}
+      : {label: 'Approve for Holds', run: setScopes(u, ['canReserve'])};
+    if (!owner()) return [approval];
     return [
+      ...(u.role === 'customer' ? [approval] : []),
       u.role === 'admin' ? {label: 'Remove Admin Access', run: setRole(u, 'customer')} : {label: 'Make Admin', run: setRole(u, 'admin')},
       {
         label: 'Delete Account',
@@ -42,13 +50,13 @@ export default function Users() {
   };
 
   const row = (u: UserSummary) => {
-    const locked = u.role === 'owner' || u.id === me()?.id;
+    const locked = u.role === 'owner' || u.id === me()?.id || (!owner() && u.role !== 'customer');
     return (
       <Cell
         lead={<Avatar name={u.username} size={32} />}
         title={u.username}
         detail={`Joined ${joined(u.createdAt)}`}
-        value={ROLE_LABEL[u.role]}
+        value={u.role === 'customer' && approved(u) ? 'Approved Buyer' : ROLE_LABEL[u.role]}
         chevron={!locked}
         onClick={locked ? undefined : () => setPicked(u)}
       />
@@ -57,7 +65,7 @@ export default function Users() {
 
   return (
     <>
-      <PageHead title="People" sub="Admins can add and edit listings. Only you can change settings and people.">
+      <PageHead title="People" sub="Admins can manage listings and approve buyers. Only the owner can change settings and roles.">
         <Show when={(users.latest?.length ?? 0) > 8}>
           <SearchField value={q()} onInput={setQ} placeholder="Search people" />
         </Show>
@@ -71,7 +79,15 @@ export default function Users() {
         </ListSection>
         <ListSection
           title="Customers"
-          foot={customers().length ? 'Tap someone to make them an admin.' : 'People who create an account will show up here.'}
+          foot={
+            !customers().length
+              ? 'People who create an account will show up here.'
+              : store()?.reservations === 'approved'
+                ? 'Tap a customer to approve them for holds.'
+                : owner()
+                  ? 'Tap someone to make them an admin or approve them for holds.'
+                  : 'Tap a customer to approve them for holds.'
+          }
         >
           <Show when={customers().length} fallback={<Cell title={<span class="muted">No customers yet</span>} />}>
             <For each={customers()}>{row}</For>

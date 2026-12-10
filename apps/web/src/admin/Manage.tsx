@@ -13,6 +13,8 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]['value'];
 
+const ADMIN_TABS = TABS.filter(t => t.value !== '/manage/settings');
+
 export default function Manage(p: {children?: JSX.Element}) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -33,11 +35,9 @@ export default function Manage(p: {children?: JSX.Element}) {
             }
           >
             <Container>
-              <Show when={owner()}>
-                <div class="manage-tabs">
-                  <Segmented label="Section" value={tab()} options={TABS} onChange={v => navigate(v)} />
-                </div>
-              </Show>
+              <div class="manage-tabs">
+                <Segmented label="Section" value={tab()} options={owner() ? TABS : ADMIN_TABS} onChange={v => navigate(v)} />
+              </div>
               {p.children}
             </Container>
           </Shell>

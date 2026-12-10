@@ -1,17 +1,19 @@
 import {Glyph} from '../lib/icons';
+import {useNow} from '../lib/clock';
 import {useTitle} from '../lib/title';
 import {inventory} from './inventory-store';
 import {ListingEditor} from './ListingEditor';
 import {useSearchParams} from '@solidjs/router';
 import {createMemo, createSignal, For, Show} from 'solid-js';
-import {money, specLine, STATUS_LABEL, STATUS_TONE} from '../lib/format';
-import {listingTitle, photoUrl, type Listing, type ListingStatus} from '@wc/shared';
+import {listingTitle, photoUrl, type Listing} from '@wc/shared';
+import {money, specLine, stateOf, STATUS_LABEL, STATUS_TONE, timeLeft, type ListingState} from '../lib/format';
 import {Alert, Badge, Button, Cell, EmptyState, Group, Icon, PageHead, SearchField, Segmented} from '@ex-operato/design-kit';
 
-type Filter = 'all' | ListingStatus;
+type Filter = 'all' | ListingState;
 const FILTERS: {value: Filter; label: string}[] = [
   {value: 'all', label: 'All'},
   {value: 'available', label: 'Available'},
+  {value: 'held', label: 'On Hold'},
   {value: 'reserved', label: 'Reserved'},
   {value: 'sold', label: 'Sold'},
   {value: 'hidden', label: 'Hidden'},
@@ -31,21 +33,22 @@ export default function Inventory() {
   const [creating, setCreating] = createSignal(false);
   const [filter, setFilter] = createSignal<Filter>('all');
   const [q, setQ] = createSignal('');
+  const now = useNow(15_000);
 
   const all = () => inventory.latest ?? [];
   const editing = () => (params.edit ? all().find(l => l.id === params.edit) : undefined);
   const counts = createMemo(() => {
-    const c: Record<Filter, number> = {all: 0, available: 0, reserved: 0, sold: 0, hidden: 0};
+    const c: Record<Filter, number> = {all: 0, available: 0, held: 0, reserved: 0, sold: 0, hidden: 0};
     for (const l of all()) {
       c.all++;
-      c[l.status]++;
+      c[stateOf(l)]++;
     }
     return c;
   });
   const shown = createMemo(() => {
     const terms = q().toLowerCase().split(/\s+/).filter(Boolean);
     return all()
-      .filter(l => filter() === 'all' || l.status === filter())
+      .filter(l => filter() === 'all' || stateOf(l) === filter())
       .filter(l => terms.every(t => `${l.brand} ${l.model} ${l.factory} ${l.version}`.toLowerCase().includes(t)));
   });
   const options = createMemo(() => FILTERS.filter(f => f.value === 'all' || counts()[f.value] > 0 || f.value === filter()));
@@ -106,8 +109,12 @@ export default function Inventory() {
                   <Cell
                     lead={<Thumb l={l} />}
                     title={listingTitle(l)}
-                    detail={[specLine(l), money(l.price)].filter(Boolean).join(' · ')}
-                    value={<Badge tone={STATUS_TONE[l.status]}>{STATUS_LABEL[l.status]}</Badge>}
+                    detail={
+                      l.hold
+                        ? `Held by ${l.hold.holder ?? 'a buyer'} · ${timeLeft(l.hold.until, now())}`
+                        : [specLine(l), money(l.price)].filter(Boolean).join(' · ')
+                    }
+                    value={<Badge tone={STATUS_TONE[stateOf(l)]}>{STATUS_LABEL[stateOf(l)]}</Badge>}
                     chevron
                     onClick={() => setParams({edit: l.id})}
                   />

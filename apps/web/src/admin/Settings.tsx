@@ -1,11 +1,23 @@
 import {api} from '../lib/api';
 import {useTitle} from '../lib/title';
 import {waLink} from '../lib/whatsapp';
+import {holdLength} from '../lib/format';
 import {setSite, store} from '../lib/session';
 import {createSignal, For, Show} from 'solid-js';
 import {PasswordSheet} from '../components/PasswordSheet';
-import {CURRENCIES, SiteSettings, type Site, type SiteSettingsInput} from '@wc/shared';
-import {Button, Cell, createAction, ListSection, PageHead, Toggle} from '@ex-operato/design-kit';
+import {Button, Cell, createAction, ListSection, PageHead, Segmented, Toggle} from '@ex-operato/design-kit';
+import {CURRENCIES, HOLD_MINUTES, MAX_HOLDS, SiteSettings, type ReservationPolicy, type Site, type SiteSettingsInput} from '@wc/shared';
+
+const POLICIES: {value: ReservationPolicy; label: string}[] = [
+  {value: 'off', label: 'Off'},
+  {value: 'everyone', label: 'Everyone'},
+  {value: 'approved', label: 'Approved Buyers'},
+];
+
+const policyFoot = (p: ReservationPolicy, minutes: number) =>
+  p === 'off'
+    ? 'Buyers message you on WhatsApp to buy. Nothing is held.'
+    : `${p === 'everyone' ? 'Any signed-in buyer' : 'Buyers you approve in People'} can hold an available piece for ${holdLength(minutes).toLowerCase()}, up to ${MAX_HOLDS} at a time. Held pieces show as On Hold to everyone else.`;
 
 export default function Settings() {
   useTitle(() => 'Settings');
@@ -16,6 +28,8 @@ export default function Settings() {
     whatsapp: s.whatsapp,
     currency: s.currency,
     registration: s.registration,
+    reservations: s.reservations,
+    holdMinutes: s.holdMinutes,
   });
   const [saved, setSaved] = createSignal(false);
   const [password, setPassword] = createSignal(false);
@@ -24,6 +38,13 @@ export default function Settings() {
     setSaved(false);
     setForm({...form(), [k]: e.currentTarget.value});
   };
+  const patch = (next: Partial<SiteSettingsInput>) => {
+    setSaved(false);
+    setForm({...form(), ...next});
+  };
+  const policy = () => form().reservations ?? 'off';
+  const minutes = () => form().holdMinutes ?? 10;
+  const lengths = () => (HOLD_MINUTES.includes(minutes() as never) ? HOLD_MINUTES : [minutes(), ...HOLD_MINUTES]);
   const currencies = () => (CURRENCIES.includes(form().currency as never) ? CURRENCIES : [form().currency, ...CURRENCIES]);
 
   const save = (e: SubmitEvent) => {
@@ -76,17 +97,24 @@ export default function Settings() {
         <ListSection title="Accounts" foot="When off, only people who already have an account can sign in.">
           <Cell
             title="Allow sign-ups"
-            trailing={
-              <Toggle
-                label="Allow sign-ups"
-                checked={form().registration ?? true}
-                onChange={v => {
-                  setSaved(false);
-                  setForm({...form(), registration: v});
-                }}
-              />
-            }
+            trailing={<Toggle label="Allow sign-ups" checked={form().registration ?? true} onChange={v => patch({registration: v})} />}
           />
+        </ListSection>
+
+        <ListSection title="Holds" foot={policyFoot(policy(), minutes())}>
+          <Cell>
+            <Segmented label="Who can hold pieces" value={policy()} options={POLICIES} onChange={v => patch({reservations: v})} class="policy-seg" />
+          </Cell>
+          <Show when={policy() !== 'off'}>
+            <Cell
+              title="Hold length"
+              trailing={
+                <select aria-label="Hold length" value={minutes()} onChange={e => patch({holdMinutes: Number(e.currentTarget.value)})}>
+                  <For each={lengths()}>{m => <option value={m}>{holdLength(m)}</option>}</For>
+                </select>
+              }
+            />
+          </Show>
         </ListSection>
 
         <div class="settings-save">

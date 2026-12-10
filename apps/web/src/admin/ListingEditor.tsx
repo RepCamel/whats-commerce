@@ -1,7 +1,7 @@
 import {api} from '../lib/api';
 import {store} from '../lib/session';
 import {forget} from '../lib/catalog';
-import {STATUS_LABEL} from '../lib/format';
+import {clockTime, STATUS_LABEL} from '../lib/format';
 import {PhotoStrip, type StripItem} from './PhotoStrip';
 import {inventory, refreshListings} from './inventory-store';
 import {createMemo, createSignal, For, onCleanup, Show} from 'solid-js';
@@ -31,6 +31,8 @@ export function ListingEditor(p: {listing?: Listing; onClose: () => void}) {
   const [items, setItems] = createSignal<StripItem[]>((l?.photos ?? []).map(ph => ({key: ph.id, id: ph.id, url: photoUrl(ph.id)})));
   const [progress, setProgress] = createSignal('');
   const [createdId, setCreatedId] = createSignal<string | undefined>();
+  const [hold, setHold] = createSignal(l?.hold ?? null);
+  let changed = false;
   const {busy, error, setError, run} = createAction();
   const brands = distinct('brand');
   const factories = distinct('factory');
@@ -83,6 +85,18 @@ export function ListingEditor(p: {listing?: Listing; onClose: () => void}) {
       }
     });
 
+  const close = () => {
+    if (changed) refreshListings();
+    p.onClose();
+  };
+
+  const release = () =>
+    void run(async () => {
+      await api(`/listings/${l!.id}/hold`, {method: 'DELETE'});
+      changed = true;
+      setHold(null);
+    });
+
   const remove = () => {
     if (!l || !confirm(`Delete ${l.brand} ${l.model}? This can’t be undone.`)) return;
     void run(async () => {
@@ -98,7 +112,7 @@ export function ListingEditor(p: {listing?: Listing; onClose: () => void}) {
       open
       width={620}
       title={l ? 'Edit Listing' : 'New Listing'}
-      onClose={() => !busy() && p.onClose()}
+      onClose={() => !busy() && close()}
       locked={busy()}
       done={
         <button type="button" disabled={busy()} onClick={() => void save()}>
@@ -134,6 +148,17 @@ export function ListingEditor(p: {listing?: Listing; onClose: () => void}) {
             </span>
           </Cell>
         </ListSection>
+
+        <Show when={hold()}>
+          {h => (
+            <ListSection title="Hold" foot="Marking it Reserved, Sold or Hidden also ends the hold.">
+              <Cell title={`Held by ${h().holder ?? 'a buyer'}`} detail={`Until ${clockTime(h().until)}`} />
+              <Cell onClick={release} disabled={busy()} class="cell-action">
+                Release Hold
+              </Cell>
+            </ListSection>
+          )}
+        </Show>
 
         <ListSection title="Status" foot={status() === 'hidden' ? 'Hidden listings are only visible to admins.' : undefined}>
           <Cell>
