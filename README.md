@@ -1,0 +1,40 @@
+# whats-commerce
+
+A minimal catalog for rep sellers. Buyers browse listings and tap **Buy on WhatsApp**, which opens a chat with the seller's number, pre-filled with the piece's details and a link back to the listing. Shared links unfurl in WhatsApp with the cover photo, title and price.
+
+- **Storefront:** search, brand filters, photo galleries, saved pieces for signed-in buyers.
+- **Listings:** photos, brand, model, factory, version, price, notes, and a status (available, reserved, sold, hidden).
+- **Accounts:** username and password only. The owner can promote buyers to admins; admins manage listings, only the owner changes settings and people.
+- **Installer:** a fresh database starts uninstalled (`settings.installed = false`), and every page sends you to `/setup` to name the store, set the WhatsApp number and create the owner account. Once installed, `/setup` is closed.
+
+Built with Bun, NestJS + api-kit, Postgres, SolidJS and design-kit.
+
+## Develop
+
+```sh
+bun install
+cp apps/api/.env.example apps/api/.env   # set POSTGRES_PASS and JWT_SECRET
+bun run db:up                            # Postgres on 127.0.0.1:5436
+bun run dev:start                        # API on :3100, web on :5180 (pm2)
+```
+
+Open http://localhost:5180 and follow the setup. Migrations run when the API starts.
+
+## Deploy
+
+```sh
+docker build -t whats-commerce .
+docker run -p 3100:3100 --env-file apps/api/.env -e POSTGRES_HOST=... whats-commerce
+```
+
+In production the API serves the web app from the same origin. Set `JWT_SECRET` to a random string of 32+ characters. Behind a reverse proxy, set `PUBLIC_URL` (used for link previews) and `TRUST_PROXY=1` (so sign-in throttling sees real client IPs).
+
+Photos are resized in the browser (max 1600px, WebP) and stored in Postgres, so a database backup is a full backup.
+
+## Re-running the installer
+
+```sql
+UPDATE settings SET installed = false;
+```
+
+The next visit opens `/setup` again. Existing accounts and listings are kept; the new owner's username must not already exist.
