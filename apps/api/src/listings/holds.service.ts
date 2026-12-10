@@ -5,6 +5,7 @@ import {hasScope, MAX_HOLDS} from '@wc/shared';
 import {SiteService} from '../site/site.service';
 import {holds, listings, users} from '../db/schema';
 import {and, eq, gt, isNull, lte, sql} from 'drizzle-orm';
+import {PurchasesService} from '../purchases/purchases.service';
 import {ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnauthorizedException} from '@nestjs/common';
 
 @Injectable()
@@ -12,6 +13,7 @@ export class HoldsService {
   constructor(
     @Inject(DB) private db: Db,
     private site: SiteService,
+    private purchases: PurchasesService,
   ) {}
 
   async place(listingId: string, userId: string) {
@@ -31,7 +33,7 @@ export class HoldsService {
         .select({userId: holds.userId})
         .from(holds)
         .where(and(eq(holds.listingId, listingId), activeHold));
-      if (current?.userId === userId) return;
+      if (current?.userId === userId) return this.purchases.openForHold(tx, userId, listingId);
       if (current) throw new ConflictException('Another buyer is holding this piece right now.');
 
       const [{count}] = await tx
@@ -55,6 +57,7 @@ export class HoldsService {
       if (lapsed) throw new ConflictException('Your hold on this piece just ran out. Message the store, or try again a little later.');
 
       await tx.insert(holds).values({listingId, userId, expiresAt: sql`now() + make_interval(mins => ${s.holdMinutes})`});
+      await this.purchases.openForHold(tx, userId, listingId);
     });
   }
 

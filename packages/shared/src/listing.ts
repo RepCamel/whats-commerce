@@ -35,6 +35,7 @@ export type Listing = {
   status: ListingStatus;
   photos: Photo[];
   hold: Hold | null;
+  purchase: string | null;
   createdAt: string;
   updatedAt: string;
 };

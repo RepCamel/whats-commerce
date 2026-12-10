@@ -1,7 +1,9 @@
 import {Owner} from '../auth/roles';
 import {SiteService} from './site.service';
+import {setPhotoCookie} from '../auth/cookie';
+import type {Request, Response} from 'express';
 import {Public, ZodBody} from '@ex-operato/api-kit';
-import {Controller, Get, Post, Put} from '@nestjs/common';
+import {Controller, Get, Post, Put, Req, Res} from '@nestjs/common';
 import {InstallRequest, SiteSettings, type InstallData, type Session, type Site} from '@wc/shared';
 
 @Controller()
@@ -16,8 +18,10 @@ export class SiteController {
 
   @Public()
   @Post('install')
-  install(@ZodBody(InstallRequest) body: InstallData): Promise<Session> {
-    return this.site.install(body);
+  async install(@ZodBody(InstallRequest) body: InstallData, @Req() req: Request, @Res({passthrough: true}) res: Response): Promise<Session> {
+    const session = await this.site.install(body);
+    setPhotoCookie(req, res, session.token);
+    return session;
   }
 
   @Owner()

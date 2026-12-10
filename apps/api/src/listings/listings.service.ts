@@ -2,6 +2,7 @@ import {activeHold} from './holds';
 import {sniffImage} from './image';
 import {DB, type Db} from '../db/db';
 import type {Who} from '../auth/roles';
+import {PurchasesService} from '../purchases/purchases.service';
 import {and, asc, desc, eq, inArray, ne, sql} from 'drizzle-orm';
 import {holds, listings, photos, saved, users, type ListingRow} from '../db/schema';
 import {BadRequestException, Inject, Injectable, NotFoundException} from '@nestjs/common';
@@ -22,6 +23,7 @@ const toListing = (l: ListingRow, ps: Photo[], hold: Hold | null = null): Listin
   status: l.status,
   photos: ps,
   hold: l.status === 'available' ? hold : null,
+  purchase: null,
   createdAt: l.createdAt.toISOString(),
   updatedAt: l.updatedAt.toISOString(),
 });
@@ -38,25 +40,29 @@ const columns = (input: ListingData) => ({
 
 @Injectable()
 export class ListingsService {
-  constructor(@Inject(DB) private db: Db) {}
+  constructor(
+    @Inject(DB) private db: Db,
+    private purchases: PurchasesService,
+  ) {}
 
   private async hydrate(rows: ListingRow[], who: Who): Promise<Listing[]> {
     if (rows.length === 0) return [];
     const ids = rows.map(r => r.id);
-    const [ps, hs] = await Promise.all([
+    const [ps, hs, mine] = await Promise.all([
       this.db.select(photoCols).from(photos).where(inArray(photos.listingId, ids)).orderBy(asc(photos.position), asc(photos.createdAt)),
       this.db
         .select({listingId: holds.listingId, userId: holds.userId, expiresAt: holds.expiresAt, username: users.username})
         .from(holds)
         .innerJoin(users, eq(users.id, holds.userId))
         .where(and(inArray(holds.listingId, ids), activeHold)),
+      who && !who.staff ? this.purchases.pendingFor(who.id, ids) : new Map<string, string>(),
     ]);
     const by = new Map<string, Photo[]>();
     for (const {listingId, ...p} of ps) by.set(listingId, [...(by.get(listingId) ?? []), p]);
     const held = new Map<string, Hold>(
       hs.map(h => [h.listingId, {until: h.expiresAt.toISOString(), mine: h.userId === who?.id, ...(who?.staff ? {holder: h.username} : {})}]),
     );
-    return rows.map(r => toListing(r, by.get(r.id) ?? [], held.get(r.id)));
+    return rows.map(r => ({...toListing(r, by.get(r.id) ?? [], held.get(r.id)), purchase: mine.get(r.id) ?? null}));
   }
 
   async list(who: Who, includeHidden: boolean): Promise<Listing[]> {

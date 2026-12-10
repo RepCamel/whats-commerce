@@ -22,7 +22,12 @@ export type Scope = z.infer<typeof Scope>;
 export type Me = {id: string; username: string; role: Role; scopes: Scope[]};
 export type Session = {token: string; user: Me};
 
-export type UserSummary = Me & {createdAt: string};
+export const Register = Credentials.extend({invite: z.string().trim().max(64).optional()});
+export type Register = z.infer<typeof Register>;
+
+export type BuyerStats = {completed: number; backedOut: number; pending: number};
+
+export type UserSummary = Me & {createdAt: string; stats: BuyerStats; invite: string | null};
 
 export const SetRole = z.object({role: z.enum(['admin', 'customer'])});
 export type SetRole = z.infer<typeof SetRole>;

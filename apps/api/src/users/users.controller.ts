@@ -1,9 +1,10 @@
-import {users} from '../db/schema';
-import {desc, eq} from 'drizzle-orm';
 import {DB, type Db} from '../db/db';
 import {Owner, Staff} from '../auth/roles';
+import {invites, users} from '../db/schema';
+import {desc, eq, type SQL} from 'drizzle-orm';
 import {UserId, ZodBody} from '@ex-operato/api-kit';
-import {SetRole, SetScopes, type UserSummary} from '@wc/shared';
+import {PurchasesService} from '../purchases/purchases.service';
+import {SetRole, SetScopes, type UserDetail, type UserSummary} from '@wc/shared';
 import {BadRequestException, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Put} from '@nestjs/common';
 
 const Uuid = new ParseUUIDPipe({version: '4'});
@@ -11,15 +12,45 @@ const Uuid = new ParseUUIDPipe({version: '4'});
 @Staff()
 @Controller('users')
 export class UsersController {
-  constructor(@Inject(DB) private db: Db) {}
+  constructor(
+    @Inject(DB) private db: Db,
+    private purchases: PurchasesService,
+  ) {}
+
+  private async summaries(where?: SQL): Promise<UserSummary[]> {
+    const rows = await this.db
+      .select({
+        id: users.id,
+        username: users.username,
+        role: users.role,
+        scopes: users.scopes,
+        createdAt: users.createdAt,
+        invite: invites.label,
+        code: invites.code,
+      })
+      .from(users)
+      .leftJoin(invites, eq(invites.id, users.inviteId))
+      .where(where)
+      .orderBy(desc(users.createdAt));
+    const stats = await this.purchases.stats(rows.map(r => r.id));
+    return rows.map(({code, invite, ...r}) => ({
+      ...r,
+      createdAt: r.createdAt.toISOString(),
+      stats: this.purchases.statsOf(stats, r.id),
+      invite: code ? invite || 'Invite link' : null,
+    }));
+  }
 
   @Get()
-  async list(): Promise<UserSummary[]> {
-    const rows = await this.db
-      .select({id: users.id, username: users.username, role: users.role, scopes: users.scopes, createdAt: users.createdAt})
-      .from(users)
-      .orderBy(desc(users.createdAt));
-    return rows.map(r => ({...r, createdAt: r.createdAt.toISOString()}));
+  list(): Promise<UserSummary[]> {
+    return this.summaries();
+  }
+
+  @Get(':id')
+  async get(@Param('id', Uuid) id: string): Promise<UserDetail> {
+    const [u] = await this.summaries(eq(users.id, id));
+    if (!u) throw new NotFoundException('No one with that link.');
+    return {...u, purchases: await this.purchases.byUser(id)};
   }
 
   private async target(me: string, id: string) {

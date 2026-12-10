@@ -41,7 +41,7 @@ export function serveWeb(app: NestExpressApplication) {
     const siteName = s.installed ? s.name : 'Set up your store';
     const base: Meta = {title: siteName, description: s.installed ? s.tagline : '', url: `${origin}${req.path}`, siteName};
     const id = LISTING_PATH.exec(req.path)?.[1];
-    if (!id || !s.installed) return base;
+    if (!id || !s.installed || s.private) return base;
     const l = await listings.get(id, undefined).catch(() => undefined);
     if (!l) return base;
     const price = new Intl.NumberFormat('en-US', {style: 'currency', currency: s.currency, minimumFractionDigits: l.price % 1 === 0 ? 0 : 2}).format(

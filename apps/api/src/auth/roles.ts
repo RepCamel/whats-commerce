@@ -39,8 +39,11 @@ export class Viewer {
     private users: UsersService,
   ) {}
 
-  async who(req: AuthenticatedRequest): Promise<Who> {
-    const token = bearerToken(req.headers.authorization);
+  who(req: AuthenticatedRequest): Promise<Who> {
+    return this.fromToken(bearerToken(req.headers.authorization));
+  }
+
+  async fromToken(token: string | undefined): Promise<Who> {
     if (!token) return undefined;
     const id = await this.tokens.verify(token).catch(() => undefined);
     const role = id ? await this.users.role(id) : undefined;

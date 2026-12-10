@@ -1,6 +1,19 @@
 import {sql} from 'drizzle-orm';
 import type {Scope} from '@wc/shared';
-import {boolean, customType, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid} from 'drizzle-orm/pg-core';
+import {
+  type AnyPgColumn,
+  boolean,
+  customType,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 const at = (name: string) => timestamp(name, {withTimezone: true});
 const bytea = customType<{data: Buffer; driverData: Buffer}>({dataType: () => 'bytea'});
@@ -8,6 +21,8 @@ const bytea = customType<{data: Buffer; driverData: Buffer}>({dataType: () => 'b
 export const roleEnum = pgEnum('role', ['owner', 'admin', 'customer']);
 export const statusEnum = pgEnum('listing_status', ['available', 'reserved', 'sold', 'hidden']);
 export const policyEnum = pgEnum('reservation_policy', ['off', 'everyone', 'approved']);
+export const signupEnum = pgEnum('signup_policy', ['open', 'invite']);
+export const outcomeEnum = pgEnum('purchase_outcome', ['pending', 'completed', 'backed_out', 'dismissed']);
 
 export const settings = pgTable('settings', {
   id: integer('id').primaryKey().default(1),
@@ -16,7 +31,8 @@ export const settings = pgTable('settings', {
   tagline: text('tagline').notNull().default(''),
   whatsapp: text('whatsapp').notNull().default(''),
   currency: text('currency').notNull().default('USD'),
-  registration: boolean('registration').notNull().default(true),
+  signup: signupEnum('signup').notNull().default('open'),
+  private: boolean('private').notNull().default(false),
   reservations: policyEnum('reservations').notNull().default('off'),
   holdMinutes: integer('hold_minutes').notNull().default(10),
   installedAt: at('installed_at'),
@@ -30,6 +46,7 @@ export const users = pgTable(
     username: text('username').notNull(),
     passwordHash: text('password_hash').notNull(),
     role: roleEnum('role').notNull().default('customer'),
+    inviteId: uuid('invite_id').references((): AnyPgColumn => invites.id, {onDelete: 'set null'}),
     scopes: text('scopes')
       .array()
       .$type<Scope[]>()
@@ -105,6 +122,44 @@ export const holds = pgTable(
   t => [index('holds_listing_idx').on(t.listingId, t.expiresAt), index('holds_user_idx').on(t.userId, t.expiresAt)],
 );
 
+export const invites = pgTable(
+  'invites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    code: text('code').notNull(),
+    label: text('label').notNull().default(''),
+    trusted: boolean('trusted').notNull().default(false),
+    maxUses: integer('max_uses'),
+    uses: integer('uses').notNull().default(0),
+    createdBy: uuid('created_by').references((): AnyPgColumn => users.id, {onDelete: 'set null'}),
+    createdAt: at('created_at').notNull().defaultNow(),
+    revokedAt: at('revoked_at'),
+  },
+  t => [uniqueIndex('invites_code_idx').on(t.code)],
+);
+
+export const purchases = pgTable(
+  'purchases',
+  {
+    id: uuid('id').primaryKey(),
+    listingId: uuid('listing_id').references(() => listings.id, {onDelete: 'set null'}),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, {onDelete: 'cascade'}),
+    title: text('title').notNull(),
+    priceCents: integer('price_cents').notNull(),
+    held: boolean('held').notNull().default(false),
+    outcome: outcomeEnum('outcome').notNull().default('pending'),
+    note: text('note').notNull().default(''),
+    createdAt: at('created_at').notNull().defaultNow(),
+    resolvedAt: at('resolved_at'),
+    resolvedBy: uuid('resolved_by').references((): AnyPgColumn => users.id, {onDelete: 'set null'}),
+  },
+  t => [index('purchases_user_idx').on(t.userId, t.createdAt), index('purchases_outcome_idx').on(t.outcome, t.createdAt)],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type ListingRow = typeof listings.$inferSelect;
+export type PurchaseRow = typeof purchases.$inferSelect;
+export type InviteRow = typeof invites.$inferSelect;
 export type SettingsRow = typeof settings.$inferSelect;
