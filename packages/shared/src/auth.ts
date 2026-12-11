@@ -22,7 +22,7 @@ export type Scope = z.infer<typeof Scope>;
 export type Me = {id: string; username: string; role: Role; scopes: Scope[]};
 export type Session = {token: string; user: Me};
 
-export const Register = Credentials.extend({invite: z.string().trim().max(64).optional()});
+export const Register = Credentials.extend({invite: z.string().trim().min(1, 'You need an invite link to join.').max(64)});
 export type Register = z.infer<typeof Register>;
 
 export type BuyerStats = {completed: number; backedOut: number; pending: number};

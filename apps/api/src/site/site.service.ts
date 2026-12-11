@@ -27,8 +27,6 @@ export class SiteService {
       tagline: s.tagline,
       whatsapp: s.whatsapp,
       currency: s.currency,
-      signup: s.signup,
-      private: s.private,
       reservations: s.reservations,
       holdMinutes: s.holdMinutes,
     };

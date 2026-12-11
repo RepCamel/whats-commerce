@@ -23,7 +23,7 @@ export class AuthController {
   async register(@ZodBody(Register) body: Register, @Req() req: Request, @Res({passthrough: true}) res: Response): Promise<Session> {
     const s = await this.site.settings();
     if (!s.installed) throw new ForbiddenException('This store has not been set up yet.');
-    const session = await this.auth.register(body, s.signup, req.ip ?? '');
+    const session = await this.auth.register(body, req.ip ?? '');
     setPhotoCookie(req, res, session.token);
     return session;
   }

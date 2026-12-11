@@ -6,8 +6,8 @@ import {TokenService} from '@ex-operato/api-kit';
 import {InvitesService} from './invites.service';
 import {toMe, UsersService} from './users.service';
 import {hashPassword, verifyPassword} from './password';
-import type {Credentials, Register, Role, Scope, Session, SignupPolicy} from '@wc/shared';
-import {ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException} from '@nestjs/common';
+import type {Credentials, Register, Role, Scope, Session} from '@wc/shared';
+import {ConflictException, Inject, Injectable, UnauthorizedException} from '@nestjs/common';
 
 const isUniqueViolation = (e: unknown) => (e as {code?: string})?.code === '23505';
 
@@ -42,14 +42,13 @@ export class AuthService {
     }
   }
 
-  async register(body: Register, signup: SignupPolicy, ip: string): Promise<Session> {
-    if (signup === 'invite' && !body.invite) throw new ForbiddenException('You need an invite link to join this store.');
+  async register(body: Register, ip: string): Promise<Session> {
     const key = `signup:${ip}`;
     this.signups.check(key);
     this.signups.fail(key);
     const id = await this.db.transaction(async tx => {
-      const invite = body.invite ? await this.invites.claim(tx, body.invite) : undefined;
-      return this.create(tx, body, 'customer', invite ? {inviteId: invite.id, scopes: invite.trusted ? ['canReserve'] : []} : {});
+      const invite = await this.invites.claim(tx, body.invite);
+      return this.create(tx, body, 'customer', {inviteId: invite.id, scopes: invite.trusted ? ['canReserve'] : []});
     });
     return this.session(id);
   }

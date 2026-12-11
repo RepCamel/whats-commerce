@@ -23,7 +23,6 @@ export const roleEnum = pgEnum('role', ['owner', 'admin', 'customer']);
 export const kindEnum = pgEnum('listing_kind', LISTING_KINDS);
 export const statusEnum = pgEnum('listing_status', ['available', 'reserved', 'sold', 'hidden']);
 export const policyEnum = pgEnum('reservation_policy', ['off', 'everyone', 'approved']);
-export const signupEnum = pgEnum('signup_policy', ['open', 'invite']);
 export const outcomeEnum = pgEnum('purchase_outcome', ['pending', 'completed', 'backed_out', 'dismissed']);
 
 export const settings = pgTable('settings', {
@@ -33,8 +32,6 @@ export const settings = pgTable('settings', {
   tagline: text('tagline').notNull().default(''),
   whatsapp: text('whatsapp').notNull().default(''),
   currency: text('currency').notNull().default('USD'),
-  signup: signupEnum('signup').notNull().default('open'),
-  private: boolean('private').notNull().default(false),
   reservations: policyEnum('reservations').notNull().default('off'),
   holdMinutes: integer('hold_minutes').notNull().default(10),
   installedAt: at('installed_at'),

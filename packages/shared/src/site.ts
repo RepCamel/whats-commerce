@@ -5,10 +5,6 @@ export const RESERVATION_POLICIES = ['off', 'everyone', 'approved'] as const;
 export const ReservationPolicy = z.enum(RESERVATION_POLICIES);
 export type ReservationPolicy = z.infer<typeof ReservationPolicy>;
 
-export const SIGNUP_POLICIES = ['open', 'invite'] as const;
-export const SignupPolicy = z.enum(SIGNUP_POLICIES);
-export type SignupPolicy = z.infer<typeof SignupPolicy>;
-
 export const HOLD_MINUTES = [10, 15, 30, 60, 240, 1440] as const;
 
 export const SiteSettings = z.object({
@@ -23,8 +19,6 @@ export const SiteSettings = z.object({
     .trim()
     .toUpperCase()
     .regex(/^[A-Z]{3}$/, 'Use a three-letter currency code, like USD.'),
-  signup: SignupPolicy.default('open'),
-  private: z.boolean().default(false),
   reservations: ReservationPolicy.default('off'),
   holdMinutes: z.number().int().min(5).max(10_080).default(10),
 });
