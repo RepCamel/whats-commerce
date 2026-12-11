@@ -1,11 +1,12 @@
 import {sql} from 'drizzle-orm';
-import type {Scope} from '@wc/shared';
+import {LISTING_KINDS, type Scope, type Specs} from '@wc/shared';
 import {
   type AnyPgColumn,
   boolean,
   customType,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -19,6 +20,7 @@ const at = (name: string) => timestamp(name, {withTimezone: true});
 const bytea = customType<{data: Buffer; driverData: Buffer}>({dataType: () => 'bytea'});
 
 export const roleEnum = pgEnum('role', ['owner', 'admin', 'customer']);
+export const kindEnum = pgEnum('listing_kind', LISTING_KINDS);
 export const statusEnum = pgEnum('listing_status', ['available', 'reserved', 'sold', 'hidden']);
 export const policyEnum = pgEnum('reservation_policy', ['off', 'everyone', 'approved']);
 export const signupEnum = pgEnum('signup_policy', ['open', 'invite']);
@@ -61,12 +63,14 @@ export const listings = pgTable(
   'listings',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    kind: kindEnum('kind').notNull().default('watch'),
     brand: text('brand').notNull(),
     model: text('model').notNull(),
     factory: text('factory').notNull().default(''),
     version: text('version').notNull().default(''),
     priceCents: integer('price_cents').notNull(),
     notes: text('notes').notNull().default(''),
+    specs: jsonb('specs').$type<Specs>().notNull().default({}),
     status: statusEnum('status').notNull().default('available'),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),

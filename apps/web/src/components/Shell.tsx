@@ -5,7 +5,20 @@ import {PasswordSheet} from './PasswordSheet';
 import {signOut, staff, store} from '../lib/session';
 import {createSignal, Show, type JSX} from 'solid-js';
 import {useLocation, useNavigate} from '@solidjs/router';
-import {Avatar, Brand, Button, Footer, IconButton, Menu, MenuHeader, MenuItem, MenuSeparator, MenuTrigger, Navbar} from '@ex-operato/design-kit';
+import {
+  Avatar,
+  Brand,
+  Button,
+  Footer,
+  IconButton,
+  Menu,
+  MenuHeader,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  MenuTrigger,
+  Navbar,
+} from '@ex-operato/design-kit';
 
 function Account() {
   const navigate = useNavigate();
@@ -31,10 +44,25 @@ function Account() {
           </Show>
           <Menu trigger={t => <MenuTrigger {...t} avatar={<Avatar name={user().username} size={28} />} />} minWidth={220}>
             <MenuHeader title={user().username} detail={user().role === 'owner' ? 'Store owner' : user().role === 'admin' ? 'Admin' : 'Signed in'} />
-            <Show when={staff()}>
-              <MenuItem href="/manage">Manage Store</MenuItem>
+            <MenuSeparator />
+            <Show
+              when={staff()}
+              fallback={
+                <MenuItem href="/saved" active={location.pathname === '/saved'}>
+                  Saved
+                </MenuItem>
+              }
+            >
+              <MenuLabel>Store</MenuLabel>
+              <MenuItem href="/" active={!location.pathname.startsWith('/manage')}>
+                View Store
+              </MenuItem>
+              <MenuItem href="/manage" active={location.pathname.startsWith('/manage')}>
+                Manage Store
+              </MenuItem>
             </Show>
-            <MenuItem href="/saved">Saved</MenuItem>
+            <MenuSeparator />
+            <MenuLabel>Account</MenuLabel>
             <MenuItem onSelect={() => setPassword(true)}>Change Password…</MenuItem>
             <MenuSeparator />
             <MenuItem

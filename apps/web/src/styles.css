@@ -581,7 +581,7 @@
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  padding: 32px var(--dk-gutter) 64px;
+  padding: max(24px, env(safe-area-inset-top)) var(--dk-gutter) 48px;
 }
 .setup-card {
   display: flex;
@@ -591,32 +591,43 @@
   animation: dk-fade-in 0.3s;
 }
 .setup-bar {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  margin-bottom: 28px;
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  margin-bottom: 24px;
+  transition: opacity 0.2s;
 }
-.setup-back {
-  justify-self: start;
-  color: var(--dk-tint);
-  font-size: var(--dk-text-base);
+.setup-bar.hidden {
+  visibility: hidden;
+  opacity: 0;
 }
 .setup-steps {
   display: flex;
-  gap: 6px;
+  align-items: center;
   margin: 0;
   padding: 0;
   list-style: none;
+  color: var(--dk-text-3);
+  font-size: var(--dk-text-base);
+  font-weight: 500;
+  white-space: nowrap;
 }
-.setup-steps li {
-  width: 28px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--dk-fill-2);
-  transition: background 0.3s;
+.setup-steps li + li::before {
+  content: '›';
+  margin: 0 12px;
+  color: var(--dk-text-3);
+}
+.setup-steps button {
+  min-height: 44px;
+  color: var(--dk-tint);
+  font: inherit;
+}
+.setup-steps li.done {
+  color: var(--dk-tint);
 }
 .setup-steps li.on {
-  background: var(--dk-tint);
+  color: var(--dk-text);
+  font-weight: 600;
 }
 .setup-hero,
 .setup-head {
@@ -655,6 +666,16 @@
 }
 .dk-cell select {
   color: var(--dk-text);
+}
+.setup-card .dk-cell {
+  transition: box-shadow 0.2s;
+}
+.setup-card .dk-cell.invalid {
+  box-shadow: inset 3px 0 0 var(--dk-red);
+}
+.setup-card .dk-cell.invalid .dk-cell-label,
+.setup-card .dk-cell.invalid .dk-cell-title {
+  color: var(--dk-red);
 }
 
 .manage-tabs {
@@ -819,6 +840,16 @@
 }
 .price-symbol {
   color: var(--dk-text-2);
+}
+.dk-cell select.spec-select {
+  margin-left: auto;
+  padding-right: 18px;
+  color: var(--dk-text);
+  background: no-repeat right center / 10px 14px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
+}
+.dk-cell select.spec-select.empty {
+  color: var(--dk-tint);
 }
 .status-seg,
 .policy-seg {

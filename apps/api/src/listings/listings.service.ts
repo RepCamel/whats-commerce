@@ -14,12 +14,14 @@ const photoCols = {id: photos.id, width: photos.width, height: photos.height, li
 
 const toListing = (l: ListingRow, ps: Photo[], hold: Hold | null = null): Listing => ({
   id: l.id,
+  kind: l.kind,
   brand: l.brand,
   model: l.model,
   factory: l.factory,
   version: l.version,
   price: l.priceCents / 100,
   notes: l.notes,
+  specs: l.specs,
   status: l.status,
   photos: ps,
   hold: l.status === 'available' ? hold : null,
@@ -29,12 +31,14 @@ const toListing = (l: ListingRow, ps: Photo[], hold: Hold | null = null): Listin
 });
 
 const columns = (input: ListingData) => ({
+  kind: input.kind,
   brand: input.brand,
   model: input.model,
   factory: input.factory,
   version: input.version,
   priceCents: Math.round(input.price * 100),
   notes: input.notes,
+  specs: input.specs,
   status: input.status,
 });
 

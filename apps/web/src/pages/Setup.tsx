@@ -1,5 +1,5 @@
 import {api} from '../lib/api';
-import {waLink} from '../lib/whatsapp';
+import {phoneInput, waLink} from '../lib/whatsapp';
 import {Mark} from '../components/Mark';
 import {useNavigate} from '@solidjs/router';
 import {signIn, setSite} from '../lib/session';
@@ -9,8 +9,14 @@ import {Credentials, CURRENCIES, SiteSettings, type Session, type SiteSettingsIn
 
 const STEPS = ['Store', 'WhatsApp', 'Account'] as const;
 
-const firstIssue = (r: {success: boolean; error?: {issues: {message: string}[]}}) =>
-  r.success ? '' : (r.error?.issues[0]?.message ?? 'Check this step.');
+type Parsed = {success: boolean; error?: {issues: {path: PropertyKey[]; message: string}[]}};
+
+// First message per field, in field order.
+const fieldIssues = (r: Parsed): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const i of r.success ? [] : (r.error?.issues ?? [])) out[String(i.path[0])] ??= i.message;
+  return out;
+};
 
 export default function Setup() {
   const navigate = useNavigate();
@@ -18,6 +24,12 @@ export default function Setup() {
   const [site, setSiteForm] = createSignal<SiteSettingsInput>({name: '', tagline: '', whatsapp: '', currency: 'USD'});
   const [admin, setAdmin] = createSignal({username: '', password: '', confirm: ''});
   const {busy, error, setError, run} = createAction();
+  const [showIssues, setShowIssues] = createSignal(false);
+  const goTo = (n: number) => {
+    setError('');
+    setShowIssues(false);
+    setStep(n);
+  };
   const edit = (k: keyof SiteSettingsInput) => (e: {currentTarget: {value: string}}) => {
     setError('');
     setSiteForm({...site(), [k]: e.currentTarget.value});
@@ -29,22 +41,31 @@ export default function Setup() {
   onCleanup(() => applyTheme({variant: 'site'}));
   document.title = 'Set Up Your Store';
 
-  const check = (): string => {
-    if (step() === 1) return firstIssue(SiteSettings.pick({name: true, tagline: true, currency: true}).safeParse(site()));
-    if (step() === 2) return firstIssue(SiteSettings.pick({whatsapp: true}).safeParse(site()));
+  const issues = (): Record<string, string> => {
+    if (step() === 1) return fieldIssues(SiteSettings.pick({name: true, tagline: true, currency: true}).safeParse(site()));
+    if (step() === 2) return fieldIssues(SiteSettings.pick({whatsapp: true}).safeParse(site()));
     if (step() === 3) {
-      if (admin().password !== admin().confirm) return 'The passwords don’t match.';
-      return firstIssue(Credentials.safeParse(admin()));
+      const out = fieldIssues(Credentials.safeParse(admin()));
+      if (!admin().confirm) out.confirm = 'Enter your password again.';
+      else if (admin().password !== admin().confirm) out.confirm = 'The passwords don’t match.';
+      return out;
     }
-    return '';
+    return {};
   };
+  const incomplete = () => Object.keys(issues()).length > 0;
+  const bad = (k: string) => (showIssues() && k in issues() ? 'invalid' : undefined);
+  const message = () => (showIssues() ? (Object.values(issues())[0] ?? '') : error());
 
+  let form!: HTMLFormElement;
   const next = (e?: SubmitEvent) => {
     e?.preventDefault();
-    const problem = check();
-    if (problem) return setError(problem);
-    setError('');
-    if (step() < 3) return setStep(step() + 1);
+    if (busy()) return;
+    if (incomplete()) {
+      setShowIssues(true);
+      form.querySelector<HTMLElement>('.dk-cell.invalid input, .dk-cell.invalid select')?.focus();
+      return;
+    }
+    if (step() < 3) return goTo(step() + 1);
     void run(async () => {
       const s = await api<Session>('/install', {body: {site: site(), admin: {username: admin().username, password: admin().password}}});
       signIn(s);
@@ -53,32 +74,24 @@ export default function Setup() {
     });
   };
 
-  const back = () => {
-    setError('');
-    setStep(step() - 1);
-  };
-
   return (
     <div class="setup">
-      <form class="setup-card" onSubmit={next} novalidate>
-        <Show when={step() > 0}>
-          <div class="setup-bar">
-            <button type="button" class="setup-back" onClick={back}>
-              ‹ Back
-            </button>
-            <ol class="setup-steps" aria-label="Progress">
-              <For each={STEPS}>
-                {(label, i) => (
-                  <li classList={{on: i() + 1 <= step()}} aria-current={i() + 1 === step() ? 'step' : undefined}>
-                    <span class="sr">{label}</span>
-                  </li>
-                )}
-              </For>
-            </ol>
-            <span />
-          </div>
-        </Show>
-
+      <form ref={form} class="setup-card" onSubmit={next} novalidate>
+        <nav class="setup-bar" classList={{hidden: step() === 0}} aria-hidden={step() === 0}>
+          <ol class="setup-steps" aria-label="Setup steps">
+            <For each={STEPS}>
+              {(label, i) => (
+                <li classList={{done: i() + 1 < step(), on: i() + 1 === step()}} aria-current={i() + 1 === step() ? 'step' : undefined}>
+                  <Show when={i() + 1 < step() && !busy()} fallback={label}>
+                    <button type="button" onClick={() => goTo(i() + 1)}>
+                      {label}
+                    </button>
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ol>
+        </nav>
         <Switch>
           <Match when={step() === 0}>
             <div class="setup-hero">
@@ -93,14 +106,15 @@ export default function Setup() {
               <p>This is what buyers see at the top of every page.</p>
             </div>
             <ListSection>
-              <Cell label="Name">
+              <Cell label="Name" class={bad('name')}>
                 <input placeholder="Time Lab" value={site().name} onInput={edit('name')} autofocus required maxLength={60} />
               </Cell>
-              <Cell label="Tagline">
+              <Cell label="Tagline" class={bad('tagline')}>
                 <input placeholder="Optional" value={site().tagline} onInput={edit('tagline')} maxLength={140} />
               </Cell>
               <Cell
                 title="Currency"
+                class={bad('currency')}
                 trailing={
                   <select aria-label="Currency" value={site().currency} onChange={edit('currency')}>
                     <For each={CURRENCIES}>{c => <option value={c}>{c}</option>}</For>
@@ -126,14 +140,17 @@ export default function Setup() {
                 </>
               }
             >
-              <Cell label="Number">
+              <Cell label="Number" class={bad('whatsapp')}>
                 <input
                   type="tel"
                   inputmode="tel"
                   autocomplete="tel"
-                  placeholder="+1 555 123 4567"
+                  placeholder="+1 (555) 123-4567"
                   value={site().whatsapp}
-                  onInput={edit('whatsapp')}
+                  onInput={phoneInput(
+                    () => site().whatsapp ?? '',
+                    v => (setError(''), setSiteForm({...site(), whatsapp: v})),
+                  )}
                   autofocus
                 />
               </Cell>
@@ -144,8 +161,8 @@ export default function Setup() {
               <h1>Owner Account</h1>
               <p>You’ll use this to manage listings, admins and settings.</p>
             </div>
-            <ListSection foot="Use at least 8 characters for your password.">
-              <Cell label="Username">
+            <ListSection>
+              <Cell label="Username" class={bad('username')}>
                 <input
                   autocomplete="username"
                   autocapitalize="none"
@@ -155,22 +172,22 @@ export default function Setup() {
                   autofocus
                 />
               </Cell>
-              <Cell label="Password">
+              <Cell label="Password" class={bad('password')}>
                 <input type="password" autocomplete="new-password" value={admin().password} onInput={editAdmin('password')} />
               </Cell>
-              <Cell label="Verify">
+              <Cell label="Verify" class={bad('confirm')}>
                 <input type="password" autocomplete="new-password" value={admin().confirm} onInput={editAdmin('confirm')} />
               </Cell>
             </ListSection>
           </Match>
         </Switch>
 
-        <Show when={error()}>
+        <Show when={message()}>
           <p class="dk-error setup-error" role="alert">
-            {error()}
+            {message()}
           </p>
         </Show>
-        <Button type="submit" block disabled={busy()}>
+        <Button type="submit" block aria-disabled={busy() || incomplete()}>
           {step() === 0 ? 'Get Started' : step() < 3 ? 'Continue' : busy() ? 'Setting Up…' : 'Create Store'}
         </Button>
       </form>

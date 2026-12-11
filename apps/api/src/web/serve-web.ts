@@ -2,7 +2,7 @@ import express from 'express';
 import {env} from '../config';
 import {readFileSync} from 'node:fs';
 import {SiteService} from '../site/site.service';
-import {listingTitle, photoUrl} from '@wc/shared';
+import {listingTitle, photoUrl, specLine} from '@wc/shared';
 import type {NextFunction, Request, Response} from 'express';
 import {ListingsService} from '../listings/listings.service';
 import type {NestExpressApplication} from '@nestjs/platform-express';
@@ -51,7 +51,7 @@ export function serveWeb(app: NestExpressApplication) {
     return {
       ...base,
       title: `${listingTitle(l)} · ${siteName}`,
-      description: [l.factory, l.version, price].filter(Boolean).join(' · '),
+      description: [specLine(l), price].filter(Boolean).join(' · '),
       image: cover ? `${origin}${photoUrl(cover)}` : undefined,
     };
   }

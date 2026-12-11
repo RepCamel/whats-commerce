@@ -1,19 +1,22 @@
 import {store} from '../lib/session';
 import {useTitle} from '../lib/title';
 import {catalog} from '../lib/catalog';
-import type {Listing} from '@wc/shared';
 import {createMemo, For, Show} from 'solid-js';
 import {useSearchParams} from '@solidjs/router';
+import {KIND_PLURAL, LISTING_KINDS, type Listing} from '@wc/shared';
 import {CardSkeletons, ListingCard} from '../components/ListingCard';
 import {Button, Chip, Container, EmptyState, Scroller, SearchField} from '@ex-operato/design-kit';
 
-const haystack = (l: Listing) => [l.brand, l.model, l.factory, l.version, l.notes].join(' ').toLowerCase();
+const haystack = (l: Listing) => [l.brand, l.model, l.factory, l.version, ...Object.values(l.specs), l.notes].join(' ').toLowerCase();
 
 export default function Catalog() {
   useTitle(() => undefined);
-  const [params, setParams] = useSearchParams<{q?: string; brand?: string}>();
+  const [params, setParams] = useSearchParams<{q?: string; brand?: string; type?: string}>();
   const q = () => params.q ?? '';
   const brand = () => params.brand ?? '';
+  const kind = () => params.type ?? '';
+
+  const kinds = createMemo(() => LISTING_KINDS.filter(k => (catalog() ?? []).some(l => l.kind === k)));
 
   const brands = createMemo(() => {
     const counts = new Map<string, number>();
@@ -23,10 +26,12 @@ export default function Catalog() {
 
   const shown = createMemo(() => {
     const terms = q().toLowerCase().split(/\s+/).filter(Boolean);
-    return (catalog() ?? []).filter(l => (!brand() || l.brand === brand()) && terms.every(t => haystack(l).includes(t)));
+    return (catalog() ?? []).filter(
+      l => (!kind() || l.kind === kind()) && (!brand() || l.brand === brand()) && terms.every(t => haystack(l).includes(t)),
+    );
   });
 
-  const clear = () => setParams({q: undefined, brand: undefined});
+  const clear = () => setParams({q: undefined, brand: undefined, type: undefined});
 
   return (
     <Container>
@@ -42,6 +47,20 @@ export default function Catalog() {
       <Show when={(catalog()?.length ?? 0) > 0}>
         <div class="toolbar">
           <SearchField value={q()} onInput={v => setParams({q: v || undefined}, {replace: true})} placeholder="Search" />
+          <Show when={kinds().length > 1}>
+            <Scroller class="brand-chips" label="Type" role="toolbar">
+              <Chip pressed={!kind()} onClick={() => setParams({type: undefined})}>
+                Everything
+              </Chip>
+              <For each={kinds()}>
+                {k => (
+                  <Chip pressed={kind() === k} onClick={() => setParams({type: kind() === k ? undefined : k})}>
+                    {KIND_PLURAL[k]}
+                  </Chip>
+                )}
+              </For>
+            </Scroller>
+          </Show>
           <Show when={brands().length > 1}>
             <Scroller class="brand-chips" label="Brand" role="toolbar">
               <Chip pressed={!brand()} onClick={() => setParams({brand: undefined})}>
@@ -82,7 +101,7 @@ export default function Catalog() {
                   </Button>
                 }
               >
-                Try a different search or brand.
+                Try a different search or filter.
               </EmptyState>
             </Show>
           }

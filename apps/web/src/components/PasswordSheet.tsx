@@ -8,7 +8,6 @@ export function PasswordSheet(p: {open: boolean; onClose: () => void}) {
       open={p.open}
       title="Change Password"
       onClose={p.onClose}
-      foot="Use at least 8 characters."
       onSubmit={async e => {
         const next = formValue(e, 'next');
         if (next !== formValue(e, 'confirm')) throw new Error("The new passwords don't match.");

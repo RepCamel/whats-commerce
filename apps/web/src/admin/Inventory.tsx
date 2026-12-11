@@ -41,7 +41,7 @@ export default function Inventory() {
     const terms = q().toLowerCase().split(/\s+/).filter(Boolean);
     return all()
       .filter(l => filter() === 'all' || stateOf(l) === filter())
-      .filter(l => terms.every(t => `${l.brand} ${l.model} ${l.factory} ${l.version}`.toLowerCase().includes(t)));
+      .filter(l => terms.every(t => `${l.brand} ${l.model} ${l.factory} ${l.version} ${Object.values(l.specs).join(' ')}`.toLowerCase().includes(t)));
   });
   const options = createMemo(() => FILTERS.filter(f => f.value === 'all' || counts()[f.value] > 0 || f.value === filter()));
 

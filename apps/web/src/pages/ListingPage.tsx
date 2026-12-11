@@ -9,9 +9,9 @@ import {Gallery} from '../components/Gallery';
 import {isSaved, toggleSaved} from '../lib/saved';
 import {buyMessage, waLink} from '../lib/whatsapp';
 import {cached, refetchCatalog} from '../lib/catalog';
-import {listingTitle, type Listing} from '@wc/shared';
 import {useNavigate, useParams} from '@solidjs/router';
 import {holdsOffered, staff, store} from '../lib/session';
+import {KIND_LABEL, listingTitle, specRows, type Listing} from '@wc/shared';
 import {createEffect, createResource, createSignal, For, Show} from 'solid-js';
 import {Badge, Button, Container, copyText, createAction, EmptyState} from '@ex-operato/design-kit';
 import {clockTime, holdLength, listingUrl, money, specLine, stateOf, STATUS_LABEL, STATUS_TONE, timeLeft} from '../lib/format';
@@ -19,8 +19,10 @@ import {clockTime, holdLength, listingUrl, money, specLine, stateOf, STATUS_LABE
 function Specs(p: {l: Listing}) {
   const rows = () =>
     [
+      ['Type', p.l.kind === 'watch' ? '' : KIND_LABEL[p.l.kind]],
       ['Brand', p.l.brand],
       ['Model', p.l.model],
+      ...specRows(p.l).map(r => [r.label, r.value]),
       ['Factory', p.l.factory],
       ['Version', p.l.version],
       ['Price', money(p.l.price)],

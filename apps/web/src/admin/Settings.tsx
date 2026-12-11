@@ -1,6 +1,6 @@
 import {api} from '../lib/api';
 import {useTitle} from '../lib/title';
-import {waLink} from '../lib/whatsapp';
+import {formatPhone, phoneInput, waLink} from '../lib/whatsapp';
 import {holdLength} from '../lib/format';
 import {setSite, store} from '../lib/session';
 import {createSignal, For, Show} from 'solid-js';
@@ -39,7 +39,7 @@ export default function Settings() {
   const [form, setForm] = createSignal<SiteSettingsInput>({
     name: s.name,
     tagline: s.tagline,
-    whatsapp: s.whatsapp,
+    whatsapp: formatPhone(s.whatsapp),
     currency: s.currency,
     signup: s.signup,
     private: s.private,
@@ -105,7 +105,7 @@ export default function Settings() {
           }
         >
           <Cell label="Number">
-            <input type="tel" inputmode="tel" value={form().whatsapp} onInput={edit('whatsapp')} required />
+            <input type="tel" inputmode="tel" value={form().whatsapp} onInput={phoneInput(() => form().whatsapp ?? '', v => patch({whatsapp: v}))} required />
           </Cell>
         </ListSection>
 

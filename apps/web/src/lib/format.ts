@@ -47,7 +47,7 @@ export function clockTime(iso: string) {
   return (d.toDateString() === new Date().toDateString() ? TIME : DAY_TIME).format(d);
 }
 
-export const specLine = (l: Pick<Listing, 'factory' | 'version'>) => [l.factory, l.version].filter(Boolean).join(' · ');
+export {specLine} from '@wc/shared';
 
 export const listingUrl = (id: string) => `${location.origin}/w/${id}`;
 export const purchaseUrl = (id: string) => `${location.origin}/p/${id}`;

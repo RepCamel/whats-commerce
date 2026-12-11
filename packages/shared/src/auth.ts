@@ -11,7 +11,7 @@ export const Credentials = z.object({
     .min(3, 'Usernames need at least 3 characters.')
     .max(32, 'Usernames can be up to 32 characters.')
     .regex(/^[a-zA-Z0-9_.-]+$/, 'Usernames can use letters, numbers, dots, dashes and underscores.'),
-  password: z.string().min(8, 'Passwords need at least 8 characters.').max(200),
+  password: z.string().min(1, 'Enter a password.').max(200),
 });
 export type Credentials = z.infer<typeof Credentials>;
 
