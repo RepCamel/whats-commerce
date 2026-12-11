@@ -36,12 +36,7 @@ export default function Catalog() {
   return (
     <Container>
       <header class="store-head">
-        <h1>
-          {store()?.name}.
-          <Show when={store()?.tagline}>
-            <span> {store()?.tagline}</span>
-          </Show>
-        </h1>
+        <h1>{store()?.name}</h1>
       </header>
 
       <Show when={(catalog()?.length ?? 0) > 0}>

@@ -24,7 +24,6 @@ export class SiteService {
     return {
       installed: true,
       name: s.name,
-      tagline: s.tagline,
       whatsapp: s.whatsapp,
       currency: s.currency,
       reservations: s.reservations,

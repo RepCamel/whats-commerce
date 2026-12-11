@@ -29,7 +29,6 @@ export const settings = pgTable('settings', {
   id: integer('id').primaryKey().default(1),
   installed: boolean('installed').notNull().default(false),
   name: text('name').notNull().default(''),
-  tagline: text('tagline').notNull().default(''),
   whatsapp: text('whatsapp').notNull().default(''),
   currency: text('currency').notNull().default('USD'),
   reservations: policyEnum('reservations').notNull().default('off'),

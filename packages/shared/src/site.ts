@@ -9,7 +9,6 @@ export const HOLD_MINUTES = [10, 15, 30, 60, 240, 1440] as const;
 
 export const SiteSettings = z.object({
   name: z.string().trim().min(1, 'Give your store a name.').max(60),
-  tagline: z.string().trim().max(140).default(''),
   whatsapp: z
     .string()
     .transform(s => s.replace(/\D/g, ''))

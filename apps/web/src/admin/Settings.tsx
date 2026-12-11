@@ -24,7 +24,6 @@ export default function Settings() {
   const s = store()!;
   const [form, setForm] = createSignal<SiteSettingsInput>({
     name: s.name,
-    tagline: s.tagline,
     whatsapp: formatPhone(s.whatsapp),
     currency: s.currency,
     reservations: s.reservations,
@@ -63,9 +62,6 @@ export default function Settings() {
         <ListSection title="Store">
           <Cell label="Name">
             <input value={form().name} onInput={edit('name')} required maxLength={60} />
-          </Cell>
-          <Cell label="Tagline">
-            <input value={form().tagline} onInput={edit('tagline')} placeholder="Optional" maxLength={140} />
           </Cell>
           <Cell
             title="Currency"

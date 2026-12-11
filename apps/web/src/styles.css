@@ -29,9 +29,6 @@
   letter-spacing: -0.03em;
   line-height: 1.08;
 }
-.store-head h1 span {
-  color: var(--dk-text-2);
-}
 
 .toolbar {
   display: flex;

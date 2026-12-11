@@ -1,8 +1,8 @@
 import {api} from '../lib/api';
-import {phoneInput, waLink} from '../lib/whatsapp';
 import {Mark} from '../components/Mark';
 import {useNavigate} from '@solidjs/router';
 import {signIn, setSite} from '../lib/session';
+import {phoneInput, waLink} from '../lib/whatsapp';
 import {createSignal, For, Match, onCleanup, onMount, Show, Switch} from 'solid-js';
 import {applyTheme, Button, Cell, createAction, ListSection} from '@ex-operato/design-kit';
 import {Credentials, CURRENCIES, SiteSettings, type Session, type SiteSettingsInput} from '@wc/shared';
@@ -21,7 +21,7 @@ const fieldIssues = (r: Parsed): Record<string, string> => {
 export default function Setup() {
   const navigate = useNavigate();
   const [step, setStep] = createSignal(0);
-  const [site, setSiteForm] = createSignal<SiteSettingsInput>({name: '', tagline: '', whatsapp: '', currency: 'USD'});
+  const [site, setSiteForm] = createSignal<SiteSettingsInput>({name: '', whatsapp: '', currency: 'USD'});
   const [admin, setAdmin] = createSignal({username: '', password: '', confirm: ''});
   const {busy, error, setError, run} = createAction();
   const [showIssues, setShowIssues] = createSignal(false);
@@ -42,7 +42,7 @@ export default function Setup() {
   document.title = 'Set Up Your Store';
 
   const issues = (): Record<string, string> => {
-    if (step() === 1) return fieldIssues(SiteSettings.pick({name: true, tagline: true, currency: true}).safeParse(site()));
+    if (step() === 1) return fieldIssues(SiteSettings.pick({name: true, currency: true}).safeParse(site()));
     if (step() === 2) return fieldIssues(SiteSettings.pick({whatsapp: true}).safeParse(site()));
     if (step() === 3) {
       const out = fieldIssues(Credentials.safeParse(admin()));
@@ -108,9 +108,6 @@ export default function Setup() {
             <ListSection>
               <Cell label="Name" class={bad('name')}>
                 <input placeholder="Time Lab" value={site().name} onInput={edit('name')} autofocus required maxLength={60} />
-              </Cell>
-              <Cell label="Tagline" class={bad('tagline')}>
-                <input placeholder="Optional" value={site().tagline} onInput={edit('tagline')} maxLength={140} />
               </Cell>
               <Cell
                 title="Currency"
