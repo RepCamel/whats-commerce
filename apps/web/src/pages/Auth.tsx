@@ -3,101 +3,78 @@ import {useTitle} from '../lib/title';
 import {Mark} from '../components/Mark';
 import {createSignal, Show} from 'solid-js';
 import {signIn, store} from '../lib/session';
-import {useNavigate, useSearchParams} from '@solidjs/router';
 import {Credentials, isStaff, type Session} from '@wc/shared';
+import {useLocation, useNavigate, useSearchParams} from '@solidjs/router';
 import {AuthCard, Button, createAction, Field} from '@ex-operato/design-kit';
 
 const safeNext = (next: string | undefined) => (next?.startsWith('/') && !next.startsWith('//') ? next : undefined);
 
-export default function Auth(p: {mode: 'login' | 'register'; invite?: string}) {
+export default function Auth(p: {invite?: string; gate?: boolean}) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [params] = useSearchParams<{next?: string}>();
   const {busy, error, setError, run} = createAction();
   const [username, setUsername] = createSignal('');
   const [password, setPassword] = createSignal('');
-  const login = () => p.mode === 'login';
-  const closed = () => !login() && !p.invite && store()?.signup === 'invite';
-  const open = () => store()?.signup !== 'invite';
-  useTitle(() => (login() ? 'Sign In' : 'Create Account'));
+  const join = () => !!p.invite;
+  const name = () => store()?.name ?? '';
+  useTitle(() => (p.gate ? undefined : join() ? 'Create Account' : 'Sign In'));
 
-  const next = () => (p.invite ? `/i/${p.invite}` : params.next);
-  const swap = () => `${login() ? '/register' : '/login'}${next() ? `?next=${encodeURIComponent(next()!)}` : ''}`;
+  const home = (s: Session) => {
+    if (join()) return '/';
+    if (p.gate) return location.pathname === '/' && isStaff(s.user.role) ? '/manage' : undefined;
+    return safeNext(params.next) ?? (isStaff(s.user.role) ? '/manage' : '/');
+  };
 
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const creds = {username: username().trim(), password: password()};
-    if (!login()) {
+    if (join()) {
       const check = Credentials.safeParse(creds);
       if (!check.success) return setError(check.error.issues[0].message);
     }
     void run(async () => {
-      const s = await api<Session>(login() ? '/auth/login' : '/auth/register', {body: login() ? creds : {...creds, invite: p.invite}});
+      const s = await api<Session>(join() ? '/auth/register' : '/auth/login', {body: join() ? {...creds, invite: p.invite} : creds});
       signIn(s);
-      navigate((p.invite ? '/' : safeNext(params.next)) ?? (isStaff(s.user.role) ? '/manage' : '/'), {replace: true});
+      const to = home(s);
+      if (to) navigate(to, {replace: true});
     });
   };
 
   return (
-    <AuthCard
-      logo={<Mark />}
-      title={login() ? 'Sign In' : 'Create Account'}
-      lede={
-        login()
-          ? `Welcome back to ${store()?.name ?? 'the store'}.`
-          : p.invite
-            ? `You’re invited to ${store()?.name ?? 'the store'}. Pick a username and password. Nothing else needed.`
-            : 'Save the pieces you love. Just a username and password.'
-      }
-      error={error()}
-    >
-      <Show
-        when={!closed()}
-        fallback={
-          <>
-            <p class="auth-note">Joining is by invite. Ask the store for an invite link.</p>
-            <Button href="/login" variant="gray" block>
-              Sign In Instead
-            </Button>
-          </>
-        }
-      >
-        <form class="auth-form" onSubmit={submit}>
-          <Field
-            name="username"
-            placeholder="Username"
-            aria-label="Username"
-            autocomplete="username"
-            autocapitalize="none"
-            spellcheck={false}
-            required
-            autofocus
-            value={username()}
-            onInput={e => setUsername(e.currentTarget.value)}
-          />
-          <Field
-            name="password"
-            type="password"
-            placeholder="Password"
-            aria-label="Password"
-            autocomplete={login() ? 'current-password' : 'new-password'}
-            required
-            value={password()}
-            onInput={e => setPassword(e.currentTarget.value)}
-          />
-          <Button type="submit" block disabled={busy() || !username() || !password()}>
-            {busy() ? (login() ? 'Signing In…' : 'Creating…') : login() ? 'Sign In' : 'Create Account'}
-          </Button>
-        </form>
-        <Show when={login() ? open() : true}>
-          <p class="auth-switch">
-            {login() ? 'New here? ' : 'Have an account? '}
-            <a href={swap()}>{login() ? 'Create an account' : 'Sign in'}</a>
-          </p>
-        </Show>
+    <AuthCard logo={<Mark />} title={join() ? `Join ${name()}` : name() || 'Sign In'} error={error()}>
+      <form class="auth-form" onSubmit={submit}>
+        <Field
+          name="username"
+          placeholder="Username"
+          aria-label="Username"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck={false}
+          required
+          autofocus
+          value={username()}
+          onInput={e => setUsername(e.currentTarget.value)}
+        />
+        <Field
+          name="password"
+          type="password"
+          placeholder="Password"
+          aria-label="Password"
+          autocomplete={join() ? 'new-password' : 'current-password'}
+          required
+          value={password()}
+          onInput={e => setPassword(e.currentTarget.value)}
+        />
+        <Button type="submit" block disabled={busy() || !username() || !password()}>
+          {busy() ? (join() ? 'Creating…' : 'Signing In…') : join() ? 'Create Account' : 'Sign In'}
+        </Button>
+      </form>
+      <Show when={join()}>
+        <a class="auth-switch" href={`/login?next=${encodeURIComponent(`/i/${p.invite}`)}`}>
+          I already have an account
+        </a>
       </Show>
-      <a class="auth-back" href="/">
-        Back to {store()?.name ?? 'store'}
-      </a>
     </AuthCard>
   );
 }

@@ -13,10 +13,9 @@ import Settings from './admin/Settings';
 import {Shell} from './components/Shell';
 import Inventory from './admin/Inventory';
 import Purchases from './admin/Purchases';
+import {owner, site} from './lib/session';
 import UserDetail from './admin/UserDetail';
 import ListingPage from './pages/ListingPage';
-import MembersOnly from './pages/MembersOnly';
-import {locked, owner, site} from './lib/session';
 import PurchaseDetail from './admin/PurchaseDetail';
 import {Match, Show, Switch, type JSX} from 'solid-js';
 import {Button, EmptyState} from '@ex-operato/design-kit';
@@ -44,19 +43,16 @@ function Root(p: RouteSectionProps) {
 }
 
 const Storefront = (p: {children?: JSX.Element}) => (
-  <Shell>
-    <Show when={!locked()} fallback={<Show when={!me.loading}>{<MembersOnly />}</Show>}>
-      {p.children}
-    </Show>
-  </Shell>
+  <Show when={me()} fallback={<Show when={!me.loading}>{<Auth gate />}</Show>}>
+    <Shell>{p.children}</Shell>
+  </Show>
 );
 
 render(
   () => (
     <Router root={Root}>
       <Route path="/setup" component={Setup} />
-      <Route path="/login" component={() => <Auth mode="login" />} />
-      <Route path="/register" component={() => <Auth mode="register" />} />
+      <Route path="/login" component={() => <Auth />} />
       <Route path="/i/:code" component={Invite} />
       <Route path="/p/:id" component={(p: RouteSectionProps) => <Navigate href={`/manage/purchases/${p.params.id}`} />} />
       <Route path="/u/:id" component={(p: RouteSectionProps) => <Navigate href={`/manage/users/${p.params.id}`} />} />

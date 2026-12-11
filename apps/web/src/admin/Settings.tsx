@@ -1,31 +1,17 @@
 import {api} from '../lib/api';
 import {useTitle} from '../lib/title';
-import {formatPhone, phoneInput, waLink} from '../lib/whatsapp';
 import {holdLength} from '../lib/format';
 import {setSite, store} from '../lib/session';
 import {createSignal, For, Show} from 'solid-js';
 import {PasswordSheet} from '../components/PasswordSheet';
-import {Button, Cell, createAction, ListSection, PageHead, Segmented, Toggle} from '@ex-operato/design-kit';
-import {
-  CURRENCIES,
-  HOLD_MINUTES,
-  MAX_HOLDS,
-  SiteSettings,
-  type ReservationPolicy,
-  type SignupPolicy,
-  type Site,
-  type SiteSettingsInput,
-} from '@wc/shared';
+import {formatPhone, phoneInput, waLink} from '../lib/whatsapp';
+import {Button, Cell, createAction, ListSection, PageHead, Segmented} from '@ex-operato/design-kit';
+import {CURRENCIES, HOLD_MINUTES, MAX_HOLDS, SiteSettings, type ReservationPolicy, type Site, type SiteSettingsInput} from '@wc/shared';
 
 const POLICIES: {value: ReservationPolicy; label: string}[] = [
   {value: 'off', label: 'Off'},
   {value: 'everyone', label: 'Everyone'},
   {value: 'approved', label: 'Trusted Buyers'},
-];
-
-const SIGNUPS: {value: SignupPolicy; label: string}[] = [
-  {value: 'open', label: 'Anyone'},
-  {value: 'invite', label: 'Invite Only'},
 ];
 
 const policyFoot = (p: ReservationPolicy, minutes: number) =>
@@ -41,8 +27,6 @@ export default function Settings() {
     tagline: s.tagline,
     whatsapp: formatPhone(s.whatsapp),
     currency: s.currency,
-    signup: s.signup,
-    private: s.private,
     reservations: s.reservations,
     holdMinutes: s.holdMinutes,
   });
@@ -105,33 +89,16 @@ export default function Settings() {
           }
         >
           <Cell label="Number">
-            <input type="tel" inputmode="tel" value={form().whatsapp} onInput={phoneInput(() => form().whatsapp ?? '', v => patch({whatsapp: v}))} required />
-          </Cell>
-        </ListSection>
-
-        <ListSection
-          title="Access"
-          foot={
-            form().private
-              ? 'Only signed-in members can see your listings and photos. Bots and scrapers get nothing.'
-              : 'Anyone can browse your store.'
-          }
-        >
-          <Cell title="Members Only" trailing={<Toggle label="Members Only" checked={!!form().private} onChange={v => patch({private: v})} />} />
-        </ListSection>
-
-        <ListSection
-          title="Sign-ups"
-          foot={
-            form().signup === 'invite'
-              ? 'People join through invite links you create in People.'
-              : form().private
-                ? 'Anyone can create an account and see your store. Switch to Invite Only to keep it private.'
-                : 'Anyone can create an account.'
-          }
-        >
-          <Cell>
-            <Segmented label="Sign-ups" value={form().signup ?? 'open'} options={SIGNUPS} onChange={v => patch({signup: v})} class="policy-seg" />
+            <input
+              type="tel"
+              inputmode="tel"
+              value={form().whatsapp}
+              onInput={phoneInput(
+                () => form().whatsapp ?? '',
+                v => patch({whatsapp: v}),
+              )}
+              required
+            />
           </Cell>
         </ListSection>
 

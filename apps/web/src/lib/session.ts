@@ -9,8 +9,6 @@ export const [site, {mutate: setSite}] = createResource(() => api<Site>('/site')
 export const staff = () => isStaff(me()?.role);
 export const owner = () => me()?.role === 'owner';
 
-export const locked = () => !!store()?.private && !me();
-
 export const holdsOffered = () => {
   const policy = store()?.reservations ?? 'off';
   if (policy === 'off' || staff()) return false;

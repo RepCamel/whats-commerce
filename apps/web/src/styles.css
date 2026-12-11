@@ -565,16 +565,14 @@
 .auth-form .dk-btn {
   margin-top: 8px;
 }
-.auth-switch,
 .auth-note {
-  margin: 20px 0 0;
+  margin: 20px 0 12px;
   color: var(--dk-text-2);
   font-size: var(--dk-text-md);
 }
-.auth-back {
-  margin-top: 28px;
-  color: var(--dk-text-2);
-  font-size: var(--dk-text-sm);
+.auth-switch {
+  margin-top: 20px;
+  font-size: var(--dk-text-md);
 }
 
 .setup {
@@ -853,6 +851,12 @@
 }
 .status-seg,
 .policy-seg {
+  width: 100%;
+}
+.rep-finder {
+  padding: 8px 16px;
+}
+.rep-finder .dk-search {
   width: 100%;
 }
 .editor-msg {

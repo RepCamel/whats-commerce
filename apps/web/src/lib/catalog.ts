@@ -4,11 +4,7 @@ import {createResource} from 'solid-js';
 import type {Listing} from '@wc/shared';
 
 const [catalog, {refetch, mutate}] = createResource(
-  () => {
-    const s = store();
-    if (!s || (s.private && !me())) return false;
-    return me()?.id ?? 'guest';
-  },
+  () => (store() && me()?.id) || false,
   () => api<Listing[]>('/listings'),
 );
 export {catalog, refetch as refetchCatalog};

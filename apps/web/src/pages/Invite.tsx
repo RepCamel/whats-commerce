@@ -37,7 +37,7 @@ export default function Invite() {
         </AuthCard>
       </Match>
       <Match when={!me()}>
-        <Auth mode="register" invite={params.code} />
+        <Auth invite={params.code} />
       </Match>
       <Match when={upgrade()}>
         <AuthCard

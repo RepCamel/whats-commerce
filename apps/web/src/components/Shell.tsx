@@ -5,36 +5,14 @@ import {PasswordSheet} from './PasswordSheet';
 import {signOut, staff, store} from '../lib/session';
 import {createSignal, Show, type JSX} from 'solid-js';
 import {useLocation, useNavigate} from '@solidjs/router';
-import {
-  Avatar,
-  Brand,
-  Button,
-  Footer,
-  IconButton,
-  Menu,
-  MenuHeader,
-  MenuItem,
-  MenuLabel,
-  MenuSeparator,
-  MenuTrigger,
-  Navbar,
-} from '@ex-operato/design-kit';
+import {Avatar, Brand, Footer, IconButton, Menu, MenuHeader, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Navbar} from '@ex-operato/design-kit';
 
 function Account() {
   const navigate = useNavigate();
   const location = useLocation();
   const [password, setPassword] = createSignal(false);
   return (
-    <Show
-      when={me()}
-      fallback={
-        <Show when={!me.loading}>
-          <Button variant="plain" href={`/login?next=${encodeURIComponent(location.pathname)}`}>
-            Sign In
-          </Button>
-        </Show>
-      }
-    >
+    <Show when={me()}>
       {user => (
         <>
           <Show when={!staff()}>
