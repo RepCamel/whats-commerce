@@ -41,52 +41,12 @@ export const KIND_GROUPS: Record<ListingKind, readonly SpecGroup[]> = {
       open: true,
       fields: [
         {key: 'reference', label: 'Reference', input: 'text', placeholder: '126610LN'},
+        {key: 'movement', label: 'Movement', input: 'text', placeholder: '3235 Clone', summary: true},
         {key: 'caseSize', label: 'Case Size', input: 'number', unit: 'mm', placeholder: '41', summary: true},
-        CONDITION,
-        {key: 'set', label: 'Box & Papers', input: 'select', options: ['Full Set', 'Box Only', 'Papers Only', 'Watch Only'], summary: true},
-        {key: 'year', label: 'Year', input: 'number', placeholder: '2023'},
-      ],
-    },
-    {
-      label: 'Case & Dial',
-      fields: [
-        {
-          key: 'caseMaterial',
-          label: 'Case',
-          input: 'select',
-          options: [
-            'Stainless Steel',
-            'Titanium',
-            'Yellow Gold',
-            'White Gold',
-            'Rose Gold',
-            'Two-Tone',
-            'Platinum',
-            'Ceramic',
-            'Bronze',
-            'Carbon',
-            'Other',
-          ],
-        },
         {key: 'dial', label: 'Dial', input: 'text', placeholder: 'Black'},
-        {key: 'bezel', label: 'Bezel', input: 'text', placeholder: 'Black ceramic'},
-        {key: 'crystal', label: 'Crystal', input: 'select', options: ['Sapphire', 'Mineral', 'Acrylic']},
-        {key: 'thickness', label: 'Thickness', input: 'number', unit: 'mm', placeholder: '12.5'},
-        {key: 'lugWidth', label: 'Lug Width', input: 'number', unit: 'mm', placeholder: '21'},
-        {key: 'waterResistance', label: 'Water Resistance', input: 'number', unit: 'm', placeholder: '300'},
+        {key: 'bracelet', label: 'Bracelet / Strap', input: 'text', placeholder: 'Oyster'},
+        {key: 'weight', label: 'Weight', input: 'number', unit: 'g', placeholder: '155'},
       ],
-    },
-    {
-      label: 'Movement',
-      fields: [
-        {key: 'movement', label: 'Movement', input: 'select', options: ['Automatic', 'Hand-Wound', 'Quartz', 'Solar', 'Spring Drive']},
-        {key: 'caliber', label: 'Caliber', input: 'text', placeholder: '3235'},
-        {key: 'powerReserve', label: 'Power Reserve', input: 'number', unit: 'h', placeholder: '70'},
-      ],
-    },
-    {
-      label: 'Bracelet',
-      fields: [{key: 'bracelet', label: 'Bracelet / Strap', input: 'text', placeholder: 'Oyster'}],
     },
   ],
   jewelry: [
@@ -166,6 +126,30 @@ export const KIND_GROUPS: Record<ListingKind, readonly SpecGroup[]> = {
   other: [{label: 'Essentials', open: true, fields: [CONDITION]}],
 };
 
+export const BADGE_SUGGESTIONS = [
+  'Weighted',
+  'Franken',
+  'Custom',
+  'Genuine Dial',
+  'Free Sprung',
+  'Gen Parts',
+  'Plated',
+  'Upgraded Movement',
+  'With Box',
+  'Pre-Owned',
+  'Special Deal',
+] as const;
+export const MAX_BADGES = 6;
+
+const Badges = z
+  .array(z.string().trim().min(1).max(30))
+  .max(MAX_BADGES, `Use at most ${MAX_BADGES} badges.`)
+  .default([])
+  .transform(bs => bs.filter((b, i) => bs.findIndex(x => x.toLowerCase() === b.toLowerCase()) === i));
+
+export const badgeLabel = (l: Pick<Listing, 'specs'>, badge: string) =>
+  /^weighted$/i.test(badge) && l.specs.weight ? `${badge} (${l.specs.weight}g)` : badge;
+
 export const kindFields = (kind: ListingKind) => KIND_GROUPS[kind].flatMap(g => g.fields);
 
 export const hasFactory = (kind: ListingKind) => kind !== 'other';
@@ -183,6 +167,7 @@ export const ListingInput = z
     notes: text(4000),
     status: ListingStatus.default('available'),
     specs: z.record(z.string(), z.string().trim().max(120)).default({}),
+    badges: Badges,
   })
   .transform(({specs, ...l}, ctx) => {
     const kept: Specs = {};
@@ -217,6 +202,7 @@ export type Listing = {
   price: number;
   notes: string;
   specs: Specs;
+  badges: string[];
   status: ListingStatus;
   photos: Photo[];
   hold: Hold | null;

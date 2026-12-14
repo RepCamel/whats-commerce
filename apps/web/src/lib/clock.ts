@@ -1,8 +1,10 @@
-import {createSignal, onCleanup} from 'solid-js';
+import {useEffect, useState} from 'react';
 
 export function useNow(every = 1000) {
-  const [now, setNow] = createSignal(Date.now());
-  const t = setInterval(() => setNow(Date.now()), every);
-  onCleanup(() => clearInterval(t));
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), every);
+    return () => clearInterval(t);
+  }, [every]);
   return now;
 }

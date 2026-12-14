@@ -1,108 +1,115 @@
 import {Photo} from './Photo';
 import {Glyph} from '../lib/icons';
-import {Icon, IconButton} from '@ex-operato/design-kit';
+import {useEffect, useRef, useState} from 'react';
 import {photoUrl, type Photo as PhotoT} from '@wc/shared';
-import {createSignal, For, onCleanup, Show} from 'solid-js';
+import {cx, Icon, IconButton} from '@ex-operato/design-kit';
 
 export function Gallery(p: {photos: PhotoT[]; alt: string}) {
-  const [index, setIndex] = createSignal(0);
-  const [zoom, setZoom] = createSignal(false);
-  let track!: HTMLDivElement;
-  let dialog!: HTMLDialogElement;
+  const [index, setIndex] = useState(0);
+  const [zoom, setZoom] = useState(false);
+  const track = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const count = p.photos.length;
 
   const go = (i: number, smooth = true) => {
-    const n = Math.max(0, Math.min(p.photos.length - 1, i));
-    track.scrollTo({left: n * track.clientWidth, behavior: smooth ? 'smooth' : 'auto'});
+    const n = Math.max(0, Math.min(count - 1, i));
+    track.current?.scrollTo({left: n * track.current.clientWidth, behavior: smooth ? 'smooth' : 'auto'});
     setIndex(n);
   };
-  const onScroll = () => setIndex(Math.round(track.scrollLeft / Math.max(1, track.clientWidth)));
+  const onScroll = () => {
+    const t = track.current;
+    if (t) setIndex(Math.round(t.scrollLeft / Math.max(1, t.clientWidth)));
+  };
 
   const open = () => {
     setZoom(true);
-    dialog.showModal();
+    dialog.current?.showModal();
   };
-  const close = () => dialog.close();
-  const onKey = (e: KeyboardEvent) => {
-    if (!zoom()) return;
-    if (e.key === 'ArrowRight') setIndex(i => Math.min(p.photos.length - 1, i + 1));
-    if (e.key === 'ArrowLeft') setIndex(i => Math.max(0, i - 1));
-  };
-  document.addEventListener('keydown', onKey);
-  onCleanup(() => document.removeEventListener('keydown', onKey));
+  const close = () => dialog.current?.close();
+
+  useEffect(() => {
+    if (!zoom) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') setIndex(i => Math.min(count - 1, i + 1));
+      if (e.key === 'ArrowLeft') setIndex(i => Math.max(0, i - 1));
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [zoom, count]);
+
+  const zoomed = zoom ? p.photos[index] : undefined;
 
   return (
-    <div class="gallery">
-      <div class="gallery-stage">
-        <Show when={p.photos.length > 0} fallback={<Photo alt={p.alt} class="gallery-empty" />}>
-          <div class="gallery-track" ref={track} onScroll={onScroll}>
-            <For each={p.photos}>
-              {(ph, i) => (
-                <button type="button" class="gallery-slide" onClick={open} aria-label={`View photo ${i() + 1} of ${p.photos.length}`}>
-                  <Photo id={ph.id} alt={i() === 0 ? p.alt : ''} eager={i() === 0} />
-                </button>
-              )}
-            </For>
-          </div>
-        </Show>
-        <Show when={p.photos.length > 1}>
-          <button type="button" class="gallery-nav prev" aria-label="Previous photo" disabled={index() === 0} onClick={() => go(index() - 1)}>
-            {Glyph.back()}
-          </button>
-          <button
-            type="button"
-            class="gallery-nav next"
-            aria-label="Next photo"
-            disabled={index() === p.photos.length - 1}
-            onClick={() => go(index() + 1)}
-          >
-            {Icon.chevron()}
-          </button>
-          <div class="gallery-dots" aria-hidden="true">
-            <For each={p.photos}>{(_, i) => <span classList={{on: i() === index()}} />}</For>
-          </div>
-        </Show>
-      </div>
-      <Show when={p.photos.length > 1}>
-        <div class="gallery-thumbs">
-          <For each={p.photos}>
-            {(ph, i) => (
-              <button type="button" aria-label={`Photo ${i() + 1}`} aria-current={i() === index()} onClick={() => go(i())}>
-                <Photo id={ph.id} alt="" />
+    <div className="gallery">
+      <div className="gallery-stage">
+        {count > 0 ? (
+          <div className="gallery-track" ref={track} onScroll={onScroll}>
+            {p.photos.map((ph, i) => (
+              <button key={ph.id} type="button" className="gallery-slide" onClick={open} aria-label={`View photo ${i + 1} of ${count}`}>
+                <Photo id={ph.id} alt={i === 0 ? p.alt : ''} eager={i === 0} />
               </button>
-            )}
-          </For>
+            ))}
+          </div>
+        ) : (
+          <Photo alt={p.alt} className="gallery-empty" />
+        )}
+        {count > 1 && (
+          <>
+            <button type="button" className="gallery-nav prev" aria-label="Previous photo" disabled={index === 0} onClick={() => go(index - 1)}>
+              {Glyph.back()}
+            </button>
+            <button type="button" className="gallery-nav next" aria-label="Next photo" disabled={index === count - 1} onClick={() => go(index + 1)}>
+              {Icon.chevron()}
+            </button>
+            <div className="gallery-dots" aria-hidden="true">
+              {p.photos.map((ph, i) => (
+                <span key={ph.id} className={cx(i === index && 'on')} />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+      {count > 1 && (
+        <div className="gallery-thumbs">
+          {p.photos.map((ph, i) => (
+            <button key={ph.id} type="button" aria-label={`Photo ${i + 1}`} aria-current={i === index} onClick={() => go(i)}>
+              <Photo id={ph.id} alt="" />
+            </button>
+          ))}
         </div>
-      </Show>
+      )}
       <dialog
         ref={dialog}
-        class="lightbox"
+        className="lightbox"
         onClose={() => {
           setZoom(false);
-          go(index(), false);
+          go(index, false);
         }}
-        onClick={e => e.target === dialog && close()}
+        onClick={e => e.target === dialog.current && close()}
       >
-        <Show when={zoom() && p.photos[index()]}>{ph => <img src={photoUrl(ph().id)} alt={p.alt} width={ph().width} height={ph().height} />}</Show>
-        <IconButton label="Close" class="lightbox-close" onClick={close}>
+        {zoomed && <img src={photoUrl(zoomed.id)} alt={p.alt} width={zoomed.width} height={zoomed.height} />}
+        <IconButton label="Close" className="lightbox-close" onClick={close}>
           {Icon.close()}
         </IconButton>
-        <Show when={p.photos.length > 1}>
-          <span class="lightbox-count">
-            {index() + 1} / {p.photos.length}
-          </span>
-          <button type="button" class="gallery-nav prev" aria-label="Previous photo" disabled={index() === 0} onClick={() => setIndex(index() - 1)}>
-            {Glyph.back()}
-          </button>
-          <button
-            type="button"
-            class="gallery-nav next"
-            aria-label="Next photo"
-            disabled={index() === p.photos.length - 1}
-            onClick={() => setIndex(index() + 1)}
-          >
-            {Icon.chevron()}
-          </button>
-        </Show>
+        {count > 1 && (
+          <>
+            <span className="lightbox-count">
+              {index + 1} / {count}
+            </span>
+            <button type="button" className="gallery-nav prev" aria-label="Previous photo" disabled={index === 0} onClick={() => setIndex(index - 1)}>
+              {Glyph.back()}
+            </button>
+            <button
+              type="button"
+              className="gallery-nav next"
+              aria-label="Next photo"
+              disabled={index === count - 1}
+              onClick={() => setIndex(index + 1)}
+            >
+              {Icon.chevron()}
+            </button>
+          </>
+        )}
       </dialog>
     </div>
   );

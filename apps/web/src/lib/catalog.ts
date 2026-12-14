@@ -1,16 +1,17 @@
-import {api, me} from './api';
-import {store} from './session';
-import {createResource} from 'solid-js';
+import {site, store} from './session';
+import {api, me, useAuth} from './api';
 import type {Listing} from '@wc/shared';
+import {createResourceStore} from '@ex-operato/design-kit';
 
-const [catalog, {refetch, mutate}] = createResource(
-  () => (store() && me()?.id) || false,
-  () => api<Listing[]>('/listings'),
-);
-export {catalog, refetch as refetchCatalog};
+export const catalog = createResourceStore(() => api<Listing[]>('/listings'), {
+  key: () => (store() && me()?.id) || false,
+  watch: [useAuth, site],
+});
 
-export const cached = (id: string) => catalog.latest?.find(l => l.id === id);
+export const refetchCatalog = () => catalog.load();
+
+export const cached = (id: string) => catalog.getState().data?.find(l => l.id === id);
 
 export function forget(id: string) {
-  mutate(list => list?.filter(l => l.id !== id));
+  catalog.mutate(list => list?.filter(l => l.id !== id));
 }

@@ -1,16 +1,24 @@
+import {create} from 'zustand';
 import type {Me} from '@wc/shared';
 import {storage} from '@ex-operato/design-kit';
-import {createResource, createSignal} from 'solid-js';
 
 const TOKEN_KEY = 'wc.token';
 
-const [token, setTokenSignal] = createSignal<string | null>(storage.get(TOKEN_KEY));
-export {token};
+type AuthState = {token: string | null; me: Me | undefined; meLoading: boolean};
+
+const initialToken = storage.get(TOKEN_KEY);
+export const useAuth = create<AuthState>(() => ({token: initialToken, me: undefined, meLoading: !!initialToken}));
+
+const token = () => useAuth.getState().token;
+export const me = () => useAuth.getState().me;
+export const useMe = () => useAuth(s => s.me);
 
 export function setToken(t: string | null) {
   storage.set(TOKEN_KEY, t);
-  setTokenSignal(t);
+  useAuth.setState({token: t});
 }
+
+export const setMe = (m: Me | undefined) => useAuth.setState({me: m, meLoading: false});
 
 export class ApiError extends Error {
   constructor(
@@ -52,4 +60,14 @@ export async function api<T = unknown>(path: string, init: {method?: string; bod
   return data as T;
 }
 
-export const [me, {mutate: setMe}] = createResource(token, () => api<Me>('/auth/me'));
+let meRun = 0;
+async function loadMe(t: string | null) {
+  const run = ++meRun;
+  if (!t) return useAuth.setState({me: undefined, meLoading: false});
+  useAuth.setState({meLoading: true});
+  const m = await api<Me>('/auth/me').catch(() => undefined);
+  if (run === meRun) useAuth.setState({me: m, meLoading: false});
+}
+
+void loadMe(initialToken);
+useAuth.subscribe((s, prev) => s.token !== prev.token && void loadMe(s.token));

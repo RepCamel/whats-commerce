@@ -18,13 +18,13 @@ export function PasswordSheet(p: {open: boolean; onClose: () => void}) {
       }}
     >
       <Cell label="Current">
-        <input name="current" type="password" autocomplete="current-password" required placeholder="Required" />
+        <input name="current" type="password" autoComplete="current-password" required placeholder="Required" />
       </Cell>
       <Cell label="New">
-        <input name="next" type="password" autocomplete="new-password" required placeholder="Required" />
+        <input name="next" type="password" autoComplete="new-password" required placeholder="Required" />
       </Cell>
       <Cell label="Verify">
-        <input name="confirm" type="password" autocomplete="new-password" required placeholder="Required" />
+        <input name="confirm" type="password" autoComplete="new-password" required placeholder="Required" />
       </Cell>
     </FormSheet>
   );

@@ -1,15 +1,19 @@
+import {learn} from './learn';
 import {api} from '../lib/api';
-import {store} from '../lib/session';
+import {Glyph} from '../lib/icons';
 import {forget} from '../lib/catalog';
+import {useStore} from '../lib/session';
+import {BadgePicker} from './BadgePicker';
+import {RepSearch, type RepFill} from './RepFinder';
 import {clockTime, STATUS_LABEL} from '../lib/format';
 import {PhotoStrip, type StripItem} from './PhotoStrip';
 import {inventory, refreshListings} from './inventory-store';
-import {createMemo, createSignal, For, Match, onCleanup, Show, Switch, untrack} from 'solid-js';
-import {Accordion, Cell, createAction, ListSection, Segmented, Sheet} from '@ex-operato/design-kit';
+import {useEffect, useMemo, useRef, useState, type ChangeEvent} from 'react';
+import {Accordion, Button, Cell, cx, ListSection, Segmented, useAction} from '@ex-operato/design-kit';
 import {
   hasFactory,
-  KIND_LABEL,
   KIND_GROUPS,
+  KIND_LABEL,
   kindFields,
   LISTING_KINDS,
   LISTING_STATUSES,
@@ -24,7 +28,6 @@ import {
   type Specs,
 } from '@wc/shared';
 
-const STATUS_OPTIONS = LISTING_STATUSES.map(value => ({value, label: STATUS_LABEL[value]}));
 const KIND_OPTIONS = LISTING_KINDS.map(value => ({value, label: KIND_LABEL[value]}));
 
 const PLACEHOLDER: Record<ListingKind, {brand: string; model: string}> = {
@@ -33,6 +36,8 @@ const PLACEHOLDER: Record<ListingKind, {brand: string; model: string}> = {
   handbag: {brand: 'Hermès', model: 'Birkin 30'},
   other: {brand: 'Brand', model: 'Item name'},
 };
+
+const STATUS_OPTIONS = LISTING_STATUSES.map(value => ({value, label: STATUS_LABEL[value]}));
 
 const NOTES_HINT: Record<ListingKind, string> = {
   watch: 'Service history, wear, extras like spare links. Shown on the listing.',
@@ -44,14 +49,14 @@ const NOTES_HINT: Record<ListingKind, string> = {
 const currencySymbol = (currency: string) =>
   new Intl.NumberFormat(undefined, {style: 'currency', currency}).formatToParts(0).find(p => p.type === 'currency')?.value ?? currency;
 
-function distinct(key: 'brand' | 'factory' | 'version') {
-  return createMemo(() => [...new Set((inventory.latest ?? []).map(l => l[key]).filter(Boolean))].sort());
+function useDistinct(listings: Listing[] | undefined, key: 'brand' | 'factory' | 'version') {
+  return useMemo(() => [...new Set((listings ?? []).map(l => l[key]).filter(Boolean))].sort(), [listings, key]);
 }
 
-function specHistory() {
-  return createMemo(() => {
+function useSpecHistory(listings: Listing[] | undefined) {
+  return useMemo(() => {
     const seen = new Map<string, Set<string>>();
-    for (const l of inventory.latest ?? []) {
+    for (const l of listings ?? []) {
       for (const f of kindFields(l.kind)) {
         const v = l.specs[f.key];
         if (f.input !== 'text' || !v) continue;
@@ -59,15 +64,17 @@ function specHistory() {
       }
     }
     return seen;
-  });
+  }, [listings]);
 }
 
 function SpecSection(p: {group: SpecGroup; specs: Specs; onChange: (key: string) => (v: string) => void}) {
-  const filled = () => p.group.fields.filter(f => p.specs[f.key]).length;
-  const open = untrack(() => !!p.group.open || filled() > 0);
+  const filled = p.group.fields.filter(f => p.specs[f.key]).length;
+  const [open] = useState(filled > 0);
   return (
-    <Accordion label={p.group.label} value={filled() ? `${filled()} of ${p.group.fields.length}` : undefined} open={open}>
-      <For each={p.group.fields}>{f => <SpecCell field={f} value={p.specs[f.key] ?? ''} onChange={p.onChange(f.key)} />}</For>
+    <Accordion label={p.group.label} value={filled ? `${filled} of ${p.group.fields.length}` : undefined} open={open}>
+      {p.group.fields.map(f => (
+        <SpecCell key={f.key} field={f} value={p.specs[f.key] ?? ''} onChange={p.onChange(f.key)} />
+      ))}
     </Accordion>
   );
 }
@@ -76,44 +83,48 @@ function SpecCell(p: {field: SpecField; value: string; onChange: (v: string) => 
   const f = p.field;
   return (
     <Cell label={f.label}>
-      <Switch>
-        <Match when={f.input === 'select'}>
-          <select class="spec-select" classList={{empty: !p.value}} value={p.value} onChange={e => p.onChange(e.currentTarget.value)}>
-            <option value="">Choose</option>
-            <For each={f.options}>{o => <option value={o}>{o}</option>}</For>
-          </select>
-        </Match>
-        <Match when={f.input === 'number'}>
-          <span class="price-input">
-            <input
-              inputmode="decimal"
-              placeholder={f.placeholder ?? 'Optional'}
-              value={p.value}
-              onInput={e => p.onChange(e.currentTarget.value)}
-              maxLength={9}
-            />
-            <Show when={f.unit}>
-              <span class="price-symbol">{f.unit}</span>
-            </Show>
-          </span>
-        </Match>
-        <Match when={f.input === 'text'}>
+      {f.input === 'select' && (
+        <select className={cx('spec-select', !p.value && 'empty')} value={p.value} onChange={e => p.onChange(e.currentTarget.value)}>
+          <option value="">Choose</option>
+          {f.options?.map(o => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      )}
+      {f.input === 'number' && (
+        <span className="price-input">
           <input
-            list={`wc-spec-${f.key}`}
+            inputMode="decimal"
             placeholder={f.placeholder ?? 'Optional'}
             value={p.value}
-            onInput={e => p.onChange(e.currentTarget.value)}
-            maxLength={120}
+            onChange={e => p.onChange(e.currentTarget.value)}
+            maxLength={9}
           />
-        </Match>
-      </Switch>
+          {f.unit && <span className="price-symbol">{f.unit}</span>}
+        </span>
+      )}
+      {f.input === 'text' && (
+        <input
+          list={`wc-spec-${f.key}`}
+          placeholder={f.placeholder ?? 'Optional'}
+          value={p.value}
+          onChange={e => p.onChange(e.currentTarget.value)}
+          maxLength={120}
+        />
+      )}
     </Cell>
   );
 }
 
+type Form = {brand: string; model: string; factory: string; version: string; price: string; notes: string};
+
 export function ListingEditor(p: {listing?: Listing; onClose: () => void}) {
   const l = p.listing;
-  const [form, setForm] = createSignal({
+  const store = useStore();
+  const listings = inventory(s => s.data);
+  const [form, setForm] = useState<Form>({
     brand: l?.brand ?? '',
     model: l?.model ?? '',
     factory: l?.factory ?? '',
@@ -121,54 +132,88 @@ export function ListingEditor(p: {listing?: Listing; onClose: () => void}) {
     price: l ? String(l.price) : '',
     notes: l?.notes ?? '',
   });
-  const [status, setStatus] = createSignal<ListingStatus>(l?.status ?? 'available');
-  const [kind, setKind] = createSignal<ListingKind>(l?.kind ?? 'watch');
-  const [specs, setSpecs] = createSignal<Specs>({...l?.specs});
-  const setSpec = (key: string) => (v: string) => setSpecs({...specs(), [key]: v});
-  const [items, setItems] = createSignal<StripItem[]>((l?.photos ?? []).map(ph => ({key: ph.id, id: ph.id, url: photoUrl(ph.id)})));
-  const [progress, setProgress] = createSignal('');
-  const [createdId, setCreatedId] = createSignal<string | undefined>();
-  const [hold, setHold] = createSignal(l?.hold ?? null);
-  let changed = false;
-  const {busy, error, setError, run} = createAction();
-  const brands = distinct('brand');
-  const factories = distinct('factory');
-  const versions = distinct('version');
-  const history = specHistory();
+  const [status, setStatus] = useState<ListingStatus>(l?.status ?? 'available');
+  const [kind, setKind] = useState<ListingKind | undefined>(l?.kind);
+  const [specs, setSpecs] = useState<Specs>({...l?.specs});
+  const [badges, setBadges] = useState<string[]>(l?.badges ?? []);
+  const setSpec = (key: string) => (v: string) => setSpecs(s => ({...s, [key]: v}));
+  const [items, setItems] = useState<StripItem[]>(() => (l?.photos ?? []).map(ph => ({key: ph.id, id: ph.id, url: photoUrl(ph.id)})));
+  const [progress, setProgress] = useState('');
+  const [createdId, setCreatedId] = useState<string | undefined>();
+  const [hold, setHold] = useState(l?.hold ?? null);
+  const changed = useRef(false);
+  const {busy, error, setError, run} = useAction();
+  const brands = useDistinct(listings, 'brand');
+  const factories = useDistinct(listings, 'factory');
+  const versions = useDistinct(listings, 'version');
+  const history = useSpecHistory(listings);
 
-  onCleanup(() => items().forEach(it => it.image && URL.revokeObjectURL(it.url)));
+  const latestItems = useRef(items);
+  latestItems.current = items;
+  useEffect(
+    () => () => {
+      latestItems.current.forEach(it => it.image && URL.revokeObjectURL(it.url));
+      if (changed.current) refreshListings();
+    },
+    [],
+  );
 
-  const set = (k: keyof ReturnType<typeof form>) => (e: {currentTarget: {value: string}}) => setForm({...form(), [k]: e.currentTarget.value});
+  const prefill = (reference?: string, base: {form: Form; specs: Specs} = {form, specs}) => {
+    const k = kind;
+    const f = base.form;
+    if (!k || !f.brand.trim() || !f.model.trim()) return;
+    const known = learn(k, f, reference);
+    const next = {...base.specs};
+    for (const [key, v] of Object.entries(known.specs)) next[key] ||= v;
+    setSpecs(next);
+    setForm({
+      ...f,
+      version: f.version || known.version || '',
+      price: f.price || (known.price ? String(known.price) : ''),
+    });
+  };
+
+  const fillFromRep = (fill: RepFill) => {
+    const nextForm = {...form, brand: fill.brand, model: fill.model, factory: fill.factory};
+    const nextSpecs = {...specs, ...fill.specs};
+    setForm(nextForm);
+    setSpecs(nextSpecs);
+    prefill(fill.specs.reference, {form: nextForm, specs: nextSpecs});
+  };
+
+  const set = (k: keyof Form) => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const v = e.currentTarget.value;
+    setForm(f => ({...f, [k]: v}));
+  };
 
   const save = () =>
     run(async () => {
-      const f = form();
+      const f = form;
+      if (!kind) throw new Error('Pick a type first.');
       const price = Number(f.price.replace(/[^\d.]/g, ''));
       const parsed = ListingInput.safeParse({
         ...f,
-        kind: kind(),
-        specs: specs(),
+        kind,
+        specs,
+        badges,
         price: f.price.trim() === '' || Number.isNaN(price) ? undefined : price,
-        status: status(),
+        status,
       });
       if (!parsed.success) throw new Error(parsed.error.issues[0].message);
       setProgress('Saving…');
       try {
-        const id = l?.id ?? createdId();
+        const id = l?.id ?? createdId;
         const saved = id
           ? await api<Listing>(`/listings/${id}`, {method: 'PUT', body: parsed.data})
           : await api<Listing>('/listings', {body: parsed.data});
         setCreatedId(saved.id);
-        const keep = new Set(
-          items()
-            .map(it => it.id)
-            .filter(Boolean),
-        );
+        const current = latestItems.current;
+        const keep = new Set(current.map(it => it.id).filter(Boolean));
         for (const ph of l?.photos ?? []) if (!keep.has(ph.id)) await api(`/listings/${saved.id}/photos/${ph.id}`, {method: 'DELETE'});
-        const pending = items().filter(it => it.image);
+        const pending = current.filter(it => it.image);
         const ids: string[] = [];
         let n = 0;
-        for (const it of items()) {
+        for (const it of current) {
           if (it.id) {
             ids.push(it.id);
             continue;
@@ -189,15 +234,10 @@ export function ListingEditor(p: {listing?: Listing; onClose: () => void}) {
       }
     });
 
-  const close = () => {
-    if (changed) refreshListings();
-    p.onClose();
-  };
-
   const release = () =>
     void run(async () => {
       await api(`/listings/${l!.id}/hold`, {method: 'DELETE'});
-      changed = true;
+      changed.current = true;
       setHold(null);
     });
 
@@ -212,122 +252,160 @@ export function ListingEditor(p: {listing?: Listing; onClose: () => void}) {
   };
 
   return (
-    <Sheet
-      open
-      width={620}
-      title={l ? 'Edit Listing' : 'New Listing'}
-      onClose={() => !busy() && close()}
-      locked={busy()}
-      done={
-        <button type="button" disabled={busy()} onClick={() => void save()}>
-          {l ? 'Save' : 'Add'}
-        </button>
-      }
-    >
+    <div className="review editor-page">
+      <nav className="crumb">
+        <a href="/manage">
+          {Glyph.back()}
+          Inventory
+        </a>
+      </nav>
+      <header className="editor-head">
+        <h1>{l ? 'Edit Listing' : 'New Listing'}</h1>
+        <Button disabled={busy || !kind} onClick={() => void save()}>
+          {l ? 'Save' : 'Add Listing'}
+        </Button>
+      </header>
       <form
         onSubmit={e => {
           e.preventDefault();
           void save();
         }}
       >
-        <PhotoStrip items={items()} onChange={setItems} onError={setError} busy={busy()} />
-
         <ListSection title="Type">
           <Cell>
-            <Segmented label="Type" value={kind()} options={KIND_OPTIONS} onChange={setKind} class="status-seg" />
+            <Segmented<string> label="Type" value={kind ?? ''} options={KIND_OPTIONS} onChange={v => setKind(v as ListingKind)} />
           </Cell>
         </ListSection>
 
-        <ListSection title="Details">
-          <Cell label="Brand">
-            <input
-              list="wc-brands"
-              placeholder={PLACEHOLDER[kind()].brand}
-              value={form().brand}
-              onInput={set('brand')}
-              autofocus={!l}
-              required
-              maxLength={60}
-            />
-          </Cell>
-          <Cell label="Model">
-            <input placeholder={PLACEHOLDER[kind()].model} value={form().model} onInput={set('model')} required maxLength={120} />
-          </Cell>
-          <Show when={hasFactory(kind())}>
-            <Cell label="Factory">
-              <input list="wc-factories" placeholder="Optional" value={form().factory} onInput={set('factory')} maxLength={60} />
-            </Cell>
-            <Cell label="Version">
-              <input list="wc-versions" placeholder="Optional" value={form().version} onInput={set('version')} maxLength={60} />
-            </Cell>
-          </Show>
-          <Cell label="Price">
-            <span class="price-input">
-              <span class="price-symbol">{currencySymbol(store()?.currency ?? 'USD')}</span>
-              <input inputmode="decimal" placeholder="0" value={form().price} onInput={set('price')} required />
-            </span>
-          </Cell>
-        </ListSection>
-
-        <ListSection title={`${KIND_LABEL[kind()]} Specs`} foot="All optional. Fill in what you know now and come back for the rest.">
-          <For each={KIND_GROUPS[kind()]}>{g => <SpecSection group={g} specs={specs()} onChange={setSpec} />}</For>
-        </ListSection>
-
-        <Show when={hold()}>
-          {h => (
-            <ListSection title="Hold" foot="Marking it Reserved, Sold or Hidden also ends the hold.">
-              <Cell title={`Held by ${h().holder ?? 'a buyer'}`} detail={`Until ${clockTime(h().until)}`} />
-              <Cell action onClick={release} disabled={busy()}>
-                Release Hold
+        {kind && (
+          <>
+            <ListSection title="Item" foot={kind === 'watch' ? 'Search a rep to fill this in, or type it yourself.' : undefined}>
+              {kind === 'watch' && !l && (
+                <div className="rep-inline">
+                  <RepSearch onPick={fillFromRep} />
+                </div>
+              )}
+              <Cell label="Brand">
+                <input
+                  list="wc-brands"
+                  placeholder={PLACEHOLDER[kind].brand}
+                  value={form.brand}
+                  onChange={set('brand')}
+                  onBlur={() => prefill()}
+                  maxLength={80}
+                  required
+                />
+              </Cell>
+              <Cell label="Model">
+                <input
+                  placeholder={PLACEHOLDER[kind].model}
+                  value={form.model}
+                  onChange={set('model')}
+                  onBlur={() => prefill()}
+                  maxLength={120}
+                  required
+                />
+              </Cell>
+              {hasFactory(kind) && (
+                <>
+                  <Cell label="Factory">
+                    <input list="wc-factories" placeholder="Optional" value={form.factory} onChange={set('factory')} maxLength={60} />
+                  </Cell>
+                  <Cell label="Version">
+                    <input list="wc-versions" placeholder="Optional" value={form.version} onChange={set('version')} maxLength={60} />
+                  </Cell>
+                </>
+              )}
+              <Cell label="Price">
+                <span className="price-input">
+                  <span className="price-symbol">{currencySymbol(store?.currency ?? 'USD')}</span>
+                  <input inputMode="decimal" placeholder="0" value={form.price} onChange={set('price')} maxLength={12} required />
+                </span>
               </Cell>
             </ListSection>
-          )}
-        </Show>
 
-        <ListSection title="Status" foot={status() === 'hidden' ? 'Hidden listings are only visible to admins.' : undefined}>
-          <Cell>
-            <Segmented label="Status" value={status()} options={STATUS_OPTIONS} onChange={setStatus} class="status-seg" />
-          </Cell>
-        </ListSection>
+            <ListSection title="Details" foot="All optional.">
+              {KIND_GROUPS[kind][0].fields.map(f => (
+                <SpecCell key={f.key} field={f} value={specs[f.key] ?? ''} onChange={setSpec(f.key)} />
+              ))}
+              {KIND_GROUPS[kind].slice(1).map(g => (
+                <SpecSection key={`${kind}-${g.label}`} group={g} specs={specs} onChange={setSpec} />
+              ))}
+            </ListSection>
 
-        <ListSection title="Notes" foot={NOTES_HINT[kind()]}>
-          <Cell>
-            <textarea rows="4" placeholder="Optional" value={form().notes} onInput={set('notes')} maxLength={4000} />
-          </Cell>
-        </ListSection>
+            <ListSection title="Badges" foot="Shown next to the listing in your store.">
+              <BadgePicker badges={badges} specs={specs} onChange={setBadges} />
+            </ListSection>
 
-        <Show when={error() || progress()}>
-          <p class={error() ? 'dk-error editor-msg' : 'editor-msg'} role={error() ? 'alert' : 'status'}>
-            {error() || progress()}
+            {hold && (
+              <ListSection title="Hold" foot="Marking it Reserved, Sold or Hidden also ends the hold.">
+                <Cell title={`Held by ${hold.holder ?? 'a buyer'}`} detail={`Until ${clockTime(hold.until)}`} />
+                <Cell action onClick={release} disabled={busy}>
+                  Release Hold
+                </Cell>
+              </ListSection>
+            )}
+
+            <ListSection title="Status" foot={status === 'hidden' ? 'Hidden listings are only visible to admins.' : undefined}>
+              <Cell>
+                <Segmented label="Status" value={status} options={STATUS_OPTIONS} onChange={setStatus} className="status-seg" />
+              </Cell>
+            </ListSection>
+
+            <ListSection title="Notes" foot={NOTES_HINT[kind]}>
+              <Cell>
+                <textarea rows={4} placeholder="Optional" value={form.notes} onChange={set('notes')} maxLength={4000} />
+              </Cell>
+            </ListSection>
+            <PhotoStrip items={items} onChange={setItems} onError={setError} busy={busy} />
+          </>
+        )}
+
+        {(error || progress) && (
+          <p className={error ? 'dk-error editor-msg' : 'editor-msg'} role={error ? 'alert' : 'status'}>
+            {error || progress}
           </p>
-        </Show>
+        )}
 
-        <Show when={l}>
+        {l && (
           <ListSection>
-            <Cell href={`/w/${l!.id}`} title="View in Store" chevron />
-            <Cell danger onClick={remove} disabled={busy()}>
+            <Cell href={`/w/${l.id}`} title="View in Store" chevron />
+            <Cell danger onClick={remove} disabled={busy}>
               Delete Listing
             </Cell>
           </ListSection>
-        </Show>
+        )}
+        {kind && (
+          <div className="editor-actions">
+            <Button size="lg" block disabled={busy} onClick={() => void save()}>
+              {l ? 'Save Changes' : 'Add Listing'}
+            </Button>
+          </div>
+        )}
         <button hidden />
       </form>
       <datalist id="wc-brands">
-        <For each={brands()}>{b => <option value={b} />}</For>
+        {brands.map(b => (
+          <option key={b} value={b} />
+        ))}
       </datalist>
       <datalist id="wc-factories">
-        <For each={factories()}>{b => <option value={b} />}</For>
+        {factories.map(b => (
+          <option key={b} value={b} />
+        ))}
       </datalist>
       <datalist id="wc-versions">
-        <For each={versions()}>{b => <option value={b} />}</For>
+        {versions.map(b => (
+          <option key={b} value={b} />
+        ))}
       </datalist>
-      <For each={[...history().entries()]}>
-        {([key, values]) => (
-          <datalist id={`wc-spec-${key}`}>
-            <For each={[...values].sort()}>{v => <option value={v} />}</For>
-          </datalist>
-        )}
-      </For>
-    </Sheet>
+      {[...history.entries()].map(([key, values]) => (
+        <datalist key={key} id={`wc-spec-${key}`}>
+          {[...values].sort().map(v => (
+            <option key={v} value={v} />
+          ))}
+        </datalist>
+      ))}
+    </div>
   );
 }

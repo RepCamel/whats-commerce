@@ -22,6 +22,7 @@ const toListing = (l: ListingRow, ps: Photo[], hold: Hold | null = null): Listin
   price: l.priceCents / 100,
   notes: l.notes,
   specs: l.specs,
+  badges: l.badges,
   status: l.status,
   photos: ps,
   hold: l.status === 'available' ? hold : null,
@@ -39,6 +40,7 @@ const columns = (input: ListingData) => ({
   priceCents: Math.round(input.price * 100),
   notes: input.notes,
   specs: input.specs,
+  badges: input.badges,
   status: input.status,
 });
 

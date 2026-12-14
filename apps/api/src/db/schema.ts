@@ -67,6 +67,10 @@ export const listings = pgTable(
     priceCents: integer('price_cents').notNull(),
     notes: text('notes').notNull().default(''),
     specs: jsonb('specs').$type<Specs>().notNull().default({}),
+    badges: text('badges')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     status: statusEnum('status').notNull().default('available'),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),

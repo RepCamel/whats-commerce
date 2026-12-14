@@ -1,83 +1,105 @@
 import '@ex-operato/design-kit/styles.css';
 import './styles.css';
-import {me} from './lib/api';
 import Auth from './pages/Auth';
 import Saved from './pages/Saved';
 import Setup from './pages/Setup';
 import Users from './admin/Users';
+import {useAuth} from './lib/api';
 import Manage from './admin/Manage';
-import {render} from 'solid-js/web';
 import Invite from './pages/Invite';
 import Catalog from './pages/Catalog';
 import Settings from './admin/Settings';
 import {Shell} from './components/Shell';
 import Inventory from './admin/Inventory';
 import Purchases from './admin/Purchases';
-import {owner, site} from './lib/session';
+import {createRoot} from 'react-dom/client';
 import UserDetail from './admin/UserDetail';
+import {site, useOwner} from './lib/session';
 import ListingPage from './pages/ListingPage';
 import PurchaseDetail from './admin/PurchaseDetail';
-import {Match, Show, Switch, type JSX} from 'solid-js';
-import {Button, EmptyState} from '@ex-operato/design-kit';
-import {Navigate, Route, Router, useLocation, type RouteSectionProps} from '@solidjs/router';
+import ListingEdit, {NewListing} from './admin/ListingEdit';
+import {StrictMode, useEffect, type ReactNode} from 'react';
+import {Redirect, Route, Switch, useLocation, useParams} from 'wouter';
+import {Button, EmptyState, interceptLinks} from '@ex-operato/design-kit';
 
-function Root(p: RouteSectionProps) {
-  const location = useLocation();
-  const onSetup = () => location.pathname === '/setup';
-  return (
-    <Switch>
-      <Match when={site.error && !site.latest}>
-        <EmptyState title="Can’t reach the store" action={<Button onClick={() => window.location.reload()}>Try Again</Button>}>
-          Check your connection and try again.
-        </EmptyState>
-      </Match>
-      <Match when={site.latest?.installed === false && !onSetup()}>
-        <Navigate href="/setup" />
-      </Match>
-      <Match when={site.latest?.installed === true && onSetup()}>
-        <Navigate href="/" />
-      </Match>
-      <Match when={site.latest}>{p.children}</Match>
-    </Switch>
-  );
+function Root(p: {children: ReactNode}) {
+  const [pathname, navigate] = useLocation();
+  const {data, error} = site();
+  useEffect(() => interceptLinks(navigate), [navigate]);
+  const onSetup = pathname === '/setup';
+  if (error && !data)
+    return (
+      <EmptyState title="Can’t reach the store" action={<Button onClick={() => window.location.reload()}>Try Again</Button>}>
+        Check your connection and try again.
+      </EmptyState>
+    );
+  if (data?.installed === false && !onSetup) return <Redirect to="/setup" />;
+  if (data?.installed === true && onSetup) return <Redirect to="/" />;
+  return data ? p.children : null;
 }
 
-const Storefront = (p: {children?: JSX.Element}) => (
-  <Show when={me()} fallback={<Show when={!me.loading}>{<Auth gate />}</Show>}>
-    <Shell>{p.children}</Shell>
-  </Show>
-);
+function Storefront(p: {children?: ReactNode}) {
+  const me = useAuth(s => s.me);
+  const meLoading = useAuth(s => s.meLoading);
+  if (me) return <Shell>{p.children}</Shell>;
+  return meLoading ? null : <Auth gate />;
+}
 
-render(
-  () => (
-    <Router root={Root}>
-      <Route path="/setup" component={Setup} />
-      <Route path="/login" component={() => <Auth />} />
-      <Route path="/i/:code" component={Invite} />
-      <Route path="/p/:id" component={(p: RouteSectionProps) => <Navigate href={`/manage/purchases/${p.params.id}`} />} />
-      <Route path="/u/:id" component={(p: RouteSectionProps) => <Navigate href={`/manage/users/${p.params.id}`} />} />
-      <Route path="/manage" component={Manage}>
-        <Route path="/" component={Inventory} />
-        <Route path="/purchases" component={Purchases} />
-        <Route path="/purchases/:id" component={PurchaseDetail} />
-        <Route path="/users" component={Users} />
-        <Route path="/users/:id" component={UserDetail} />
-        <Route
-          path="/settings"
-          component={() => (
-            <Show when={owner()} fallback={<Navigate href="/manage" />}>
-              <Settings />
-            </Show>
-          )}
-        />
-      </Route>
-      <Route path="/" component={Storefront}>
-        <Route path="/" component={Catalog} />
-        <Route path="/w/:id" component={ListingPage} />
-        <Route path="/saved" component={Saved} />
-        <Route path="*" component={() => <Navigate href="/" />} />
-      </Route>
-    </Router>
-  ),
-  document.getElementById('root')!,
+function OwnerOnly(p: {children: ReactNode}) {
+  return useOwner() ? p.children : <Redirect to="/manage" />;
+}
+
+function RedirectWithId(p: {to: (id: string) => string}) {
+  const {id} = useParams<{id: string}>();
+  return <Redirect to={p.to(id)} />;
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Root>
+      <Switch>
+        <Route path="/setup" component={Setup} />
+        <Route path="/login">
+          <Auth />
+        </Route>
+        <Route path="/i/:code" component={Invite} />
+        <Route path="/p/:id">
+          <RedirectWithId to={id => `/manage/purchases/${id}`} />
+        </Route>
+        <Route path="/u/:id">
+          <RedirectWithId to={id => `/manage/users/${id}`} />
+        </Route>
+        <Route path="/manage/*?">
+          <Manage>
+            <Switch>
+              <Route path="/manage" component={Inventory} />
+              <Route path="/manage/listings/new" component={NewListing} />
+              <Route path="/manage/listings/:id" component={ListingEdit} />
+              <Route path="/manage/purchases" component={Purchases} />
+              <Route path="/manage/purchases/:id" component={PurchaseDetail} />
+              <Route path="/manage/users" component={Users} />
+              <Route path="/manage/users/:id" component={UserDetail} />
+              <Route path="/manage/settings">
+                <OwnerOnly>
+                  <Settings />
+                </OwnerOnly>
+              </Route>
+            </Switch>
+          </Manage>
+        </Route>
+        <Route>
+          <Storefront>
+            <Switch>
+              <Route path="/" component={Catalog} />
+              <Route path="/w/:id" component={ListingPage} />
+              <Route path="/saved" component={Saved} />
+              <Route>
+                <Redirect to="/" />
+              </Route>
+            </Switch>
+          </Storefront>
+        </Route>
+      </Switch>
+    </Root>
+  </StrictMode>,
 );

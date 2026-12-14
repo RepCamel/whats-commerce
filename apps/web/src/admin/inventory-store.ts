@@ -1,13 +1,12 @@
-import {api} from '../lib/api';
 import {staff} from '../lib/session';
-import {createResource} from 'solid-js';
+import {api, useAuth} from '../lib/api';
 import type {Listing} from '@wc/shared';
 import {refetchCatalog} from '../lib/catalog';
+import {createResourceStore} from '@ex-operato/design-kit';
 
-const [inventory, {refetch}] = createResource(staff, () => api<Listing[]>('/listings?all=1'));
-export {inventory};
+export const inventory = createResourceStore(() => api<Listing[]>('/listings?all=1'), {key: staff, watch: [useAuth]});
 
 export function refreshListings() {
-  void refetch();
+  void inventory.load();
   void refetchCatalog();
 }

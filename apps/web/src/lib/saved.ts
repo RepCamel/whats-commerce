@@ -1,25 +1,21 @@
-import {api, me} from './api';
-import {createResource} from 'solid-js';
+import {api, me, useAuth} from './api';
 import type {Listing} from '@wc/shared';
+import {createResourceStore} from '@ex-operato/design-kit';
 
-const [saved, {mutate}] = createResource(
-  () => me()?.id,
-  () => api<Listing[]>('/saved'),
-);
-export {saved};
+export const saved = createResourceStore(() => api<Listing[]>('/saved'), {key: () => me()?.id, watch: [useAuth]});
 
-export const clearSaved = () => mutate(undefined);
+export const clearSaved = () => saved.mutate(undefined);
 
-export const isSaved = (id: string) => !!saved()?.some(l => l.id === id);
+export const useIsSaved = (id: string) => saved(s => !!s.data?.some(l => l.id === id));
 
 export async function toggleSaved(l: Listing) {
-  const was = isSaved(l.id);
-  const before = saved() ?? [];
-  mutate(was ? before.filter(x => x.id !== l.id) : [l, ...before]);
+  const before = saved.getState().data ?? [];
+  const was = before.some(x => x.id === l.id);
+  saved.mutate(was ? before.filter(x => x.id !== l.id) : [l, ...before]);
   try {
     await api(`/saved/${l.id}`, {method: was ? 'DELETE' : 'PUT'});
   } catch (e) {
-    mutate(before);
+    saved.mutate(before);
     throw e;
   }
 }

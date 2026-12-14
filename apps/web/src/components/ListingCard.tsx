@@ -1,28 +1,31 @@
-import {Show} from 'solid-js';
 import {Photo} from './Photo';
-import {listingTitle, type Listing} from '@wc/shared';
+import {cx} from '@ex-operato/design-kit';
+import {badgeLabel, listingTitle, type Listing} from '@wc/shared';
 import {money, specLine, stateOf, STATUS_LABEL} from '../lib/format';
 
-export function ListingCard(p: {listing: Listing; eager?: boolean}) {
-  const l = () => p.listing;
-  const state = () => stateOf(l());
+export function ListingCard({listing: l, eager}: {listing: Listing; eager?: boolean}) {
+  const state = stateOf(l);
+  const spec = specLine(l);
   return (
-    <a class="card" href={`/w/${l().id}`} classList={{sold: l().status === 'sold'}}>
-      <div class="card-media">
-        <Photo id={l().photos[0]?.id} alt={listingTitle(l())} eager={p.eager} />
-        <Show when={state() !== 'available' && state() !== 'hidden'}>
-          <span class="card-flag" classList={{reserved: state() !== 'sold'}}>
-            {l().hold?.mine ? 'Held for You' : STATUS_LABEL[state()]}
-          </span>
-        </Show>
+    <a className={cx('card', l.status === 'sold' && 'sold')} href={`/w/${l.id}`}>
+      <div className="card-media">
+        <Photo id={l.photos[0]?.id} alt={listingTitle(l)} eager={eager} />
+        <div className="card-flags">
+          {state !== 'available' && state !== 'hidden' && (
+            <span className={cx('card-flag', state !== 'sold' && 'reserved')}>{l.hold?.mine ? 'Held for You' : STATUS_LABEL[state]}</span>
+          )}
+          {(l.badges ?? []).map(b => (
+            <span key={b} className="card-flag badge">
+              {badgeLabel(l, b)}
+            </span>
+          ))}
+        </div>
       </div>
-      <div class="card-body">
-        <span class="card-brand">{l().brand}</span>
-        <span class="card-model">{l().model}</span>
-        <Show when={specLine(l())}>
-          <span class="card-spec">{specLine(l())}</span>
-        </Show>
-        <span class="card-price">{money(l().price)}</span>
+      <div className="card-body">
+        <span className="card-brand">{l.brand}</span>
+        <span className="card-model">{l.model}</span>
+        {spec && <span className="card-spec">{spec}</span>}
+        <span className="card-price">{money(l.price)}</span>
       </div>
     </a>
   );
@@ -31,13 +34,13 @@ export function ListingCard(p: {listing: Listing; eager?: boolean}) {
 export function CardSkeletons(p: {count?: number}) {
   return (
     <>
-      {Array.from({length: p.count ?? 8}, () => (
-        <div class="card skeleton" aria-hidden="true">
-          <div class="card-media" />
-          <div class="card-body">
-            <span class="sk-line short" />
-            <span class="sk-line" />
-            <span class="sk-line short" />
+      {Array.from({length: p.count ?? 8}, (_, i) => (
+        <div key={i} className="card skeleton" aria-hidden="true">
+          <div className="card-media" />
+          <div className="card-body">
+            <span className="sk-line short" />
+            <span className="sk-line" />
+            <span className="sk-line short" />
           </div>
         </div>
       ))}

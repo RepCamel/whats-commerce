@@ -1,237 +1,226 @@
-import {me} from '../lib/api';
 import {Glyph} from '../lib/icons';
 import {useNow} from '../lib/clock';
 import {useTitle} from '../lib/title';
-import {api, ApiError} from '../lib/api';
 import {purchaseUrl} from '../lib/format';
 import {refetchHolds} from '../lib/holds';
 import {Gallery} from '../components/Gallery';
-import {isSaved, toggleSaved} from '../lib/saved';
+import {useLocation, useParams} from 'wouter';
+import {api, ApiError, useMe} from '../lib/api';
 import {buyMessage, waLink} from '../lib/whatsapp';
+import {toggleSaved, useIsSaved} from '../lib/saved';
 import {cached, refetchCatalog} from '../lib/catalog';
-import {useNavigate, useParams} from '@solidjs/router';
-import {holdsOffered, staff, store} from '../lib/session';
-import {KIND_LABEL, listingTitle, specRows, type Listing} from '@wc/shared';
-import {createEffect, createResource, createSignal, For, Show} from 'solid-js';
-import {Badge, Button, Container, copyText, createAction, EmptyState} from '@ex-operato/design-kit';
+import {useEffect, useRef, useState, type MouseEvent} from 'react';
+import {useHoldsOffered, useStaff, useStore} from '../lib/session';
+import {badgeLabel, KIND_LABEL, listingTitle, specRows, type Listing} from '@wc/shared';
+import {Badge, Button, Container, copyText, EmptyState, useAction, useResource} from '@ex-operato/design-kit';
 import {clockTime, holdLength, listingUrl, money, specLine, stateOf, STATUS_LABEL, STATUS_TONE, timeLeft} from '../lib/format';
 
-function Specs(p: {l: Listing}) {
-  const rows = () =>
-    [
-      ['Type', p.l.kind === 'watch' ? '' : KIND_LABEL[p.l.kind]],
-      ['Brand', p.l.brand],
-      ['Model', p.l.model],
-      ...specRows(p.l).map(r => [r.label, r.value]),
-      ['Factory', p.l.factory],
-      ['Version', p.l.version],
-      ['Price', money(p.l.price)],
-      ['Status', STATUS_LABEL[stateOf(p.l)]],
-    ].filter(([, v]) => v);
+function Specs({l}: {l: Listing}) {
+  const rows = [
+    ['Type', l.kind === 'watch' ? '' : KIND_LABEL[l.kind]],
+    ['Brand', l.brand],
+    ['Model', l.model],
+    ...specRows(l).map(r => [r.label, r.value]),
+    ['Factory', l.factory],
+    ['Version', l.version],
+    ['Price', money(l.price)],
+    ['Status', STATUS_LABEL[stateOf(l)]],
+  ].filter(([, v]) => v);
   return (
-    <dl class="specs">
-      <For each={rows()}>
-        {([k, v]) => (
-          <div>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </div>
-        )}
-      </For>
+    <dl className="specs">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
     </dl>
   );
 }
 
-function Detail(p: {l: Listing; onChange: (l: Listing) => void; onExpire: () => void}) {
-  const navigate = useNavigate();
+function Detail({l, onChange, onExpire}: {l: Listing; onChange: (l: Listing) => void; onExpire: () => void}) {
+  const [, navigate] = useLocation();
   const now = useNow();
-  const hold = createAction();
-  const [shared, setShared] = createSignal(false);
-  const sold = () => p.l.status === 'sold';
-  const state = () => stateOf(p.l);
-  const mine = () => !!p.l.hold?.mine;
-  const login = () => navigate(`/login?next=${encodeURIComponent(`/w/${p.l.id}`)}`);
+  const hold = useAction();
+  const me = useMe();
+  const staff = useStaff();
+  const store = useStore();
+  const holdsOffered = useHoldsOffered();
+  const isSaved = useIsSaved(l.id);
+  const [shared, setShared] = useState(false);
+  const sold = l.status === 'sold';
+  const state = stateOf(l);
+  const mine = !!l.hold?.mine;
+  const login = () => navigate(`/login?next=${encodeURIComponent(`/w/${l.id}`)}`);
 
-  let lapsed = '';
-  createEffect(() => {
-    const until = p.l.hold?.until;
-    if (until && until !== lapsed && Date.parse(until) <= now()) {
-      lapsed = until;
-      p.onExpire();
+  const lapsed = useRef('');
+  const until = l.hold?.until;
+  const expired = !!until && Date.parse(until) <= now;
+  useEffect(() => {
+    if (until && expired && until !== lapsed.current) {
+      lapsed.current = until;
+      onExpire();
     }
-  });
+  }, [until, expired]);
 
   const setHold = (method: 'POST' | 'DELETE') => {
-    if (!me()) return login();
+    if (!me) return login();
     void hold.run(async () => {
-      p.onChange(await api<Listing>(`/listings/${p.l.id}/hold`, {method}));
+      onChange(await api<Listing>(`/listings/${l.id}/hold`, {method}));
       void refetchHolds();
       void refetchCatalog();
     });
   };
-  const url = () => listingUrl(p.l.id);
-  const number = () => store()?.whatsapp ?? '';
-  const [fresh, setFresh] = createSignal(crypto.randomUUID());
-  const tracked = () => !!me() && !staff() && !sold();
-  const ref = () => p.l.purchase ?? fresh();
-  const buy = () =>
-    sold()
-      ? waLink(number(), `Hi! I saw the ${listingTitle(p.l)} has sold. Do you have anything similar?\n\n${url()}`)
-      : waLink(number(), buyMessage(p.l, url(), tracked() ? purchaseUrl(ref()) : undefined));
+  const url = listingUrl(l.id);
+  const number = store?.whatsapp ?? '';
+  const [fresh, setFresh] = useState(() => crypto.randomUUID());
+  const tracked = !!me && !staff && !sold;
+  const ref = l.purchase ?? fresh;
+  const buy = sold
+    ? waLink(number, `Hi! I saw the ${listingTitle(l)} has sold. Do you have anything similar?\n\n${url}`)
+    : waLink(number, buyMessage(l, url, tracked ? purchaseUrl(ref) : undefined));
   const track = () => {
-    if (!tracked()) return;
-    const id = ref();
-    void api('/purchases', {body: {id, listingId: p.l.id}, keepalive: true}).catch(() => {});
-    if (!p.l.purchase) {
+    if (!tracked) return;
+    const id = ref;
+    void api('/purchases', {body: {id, listingId: l.id}, keepalive: true}).catch(() => {});
+    if (!l.purchase) {
       setTimeout(() => {
-        p.onChange({...p.l, purchase: id});
+        onChange({...l, purchase: id});
         setFresh(crypto.randomUUID());
       });
     }
   };
 
-  const share = async (e: MouseEvent) => {
-    const data = {title: listingTitle(p.l), url: url()};
+  const share = async (e: MouseEvent<HTMLElement>) => {
+    const data = {title: listingTitle(l), url};
     if (navigator.share && matchMedia('(pointer: coarse)').matches) return void navigator.share(data).catch(() => {});
-    if (await copyText(url(), e.currentTarget as HTMLElement)) {
+    if (await copyText(url, e.currentTarget)) {
       setShared(true);
       setTimeout(() => setShared(false), 1600);
     }
   };
 
   const save = () => {
-    if (!me()) return login();
-    void toggleSaved(p.l).catch(() => {});
+    if (!me) return login();
+    void toggleSaved(l).catch(() => {});
   };
 
+  const spec = specLine(l);
+
   return (
-    <div class="pdp">
-      <Gallery photos={p.l.photos} alt={listingTitle(p.l)} />
-      <div class="pdp-info">
-        <span class="pdp-brand">{p.l.brand}</span>
-        <h1>{p.l.model}</h1>
-        <Show when={specLine(p.l)}>
-          <p class="pdp-spec">{specLine(p.l)}</p>
-        </Show>
-        <div class="pdp-price">
-          <span>{money(p.l.price)}</span>
-          <Show when={state() !== 'available' && !mine()}>
-            <Badge tone={STATUS_TONE[state()]}>{STATUS_LABEL[state()]}</Badge>
-          </Show>
+    <div className="pdp">
+      <Gallery photos={l.photos} alt={listingTitle(l)} />
+      <div className="pdp-info">
+        <span className="pdp-brand">{l.brand}</span>
+        <h1>{l.model}</h1>
+        {!!l.badges?.length && (
+          <ul className="pdp-badges">
+            {l.badges.map(b => (
+              <li key={b}>{badgeLabel(l, b)}</li>
+            ))}
+          </ul>
+        )}
+        {spec && <p className="pdp-spec">{spec}</p>}
+        <div className="pdp-price">
+          <span>{money(l.price)}</span>
+          {state !== 'available' && !mine && <Badge tone={STATUS_TONE[state]}>{STATUS_LABEL[state]}</Badge>}
         </div>
 
-        <Show when={mine() && p.l.hold}>
-          {h => (
-            <div class="hold-mine" role="status">
-              <div class="hold-head">
-                <b>Held for you</b>
-                <span>{timeLeft(h().until, now())}</span>
-              </div>
-              <p>Message us before {clockTime(h().until)} to buy it. After that it goes back on sale.</p>
+        {mine && l.hold && (
+          <div className="hold-mine" role="status">
+            <div className="hold-head">
+              <b>Held for you</b>
+              <span>{timeLeft(l.hold.until, now)}</span>
             </div>
-          )}
-        </Show>
+            <p>Message us before {clockTime(l.hold.until)} to buy it. After that it goes back on sale.</p>
+          </div>
+        )}
 
-        <Button href={buy()} onClick={track} target="_blank" rel="noopener" block class={sold() ? 'buy sold' : 'buy'} icon={Glyph.whatsapp()}>
-          {sold() ? 'Ask About Similar Pieces' : state() === 'available' || mine() ? 'Buy on WhatsApp' : 'Ask on WhatsApp'}
+        <Button href={buy} onClick={track} target="_blank" rel="noopener" block className={sold ? 'buy sold' : 'buy'} icon={Glyph.whatsapp()}>
+          {sold ? 'Ask About Similar Pieces' : state === 'available' || mine ? 'Buy on WhatsApp' : 'Ask on WhatsApp'}
         </Button>
-        <Show when={state() === 'available' && holdsOffered()}>
-          <Button variant="gray" block class="hold-btn" disabled={hold.busy()} onClick={() => setHold('POST')}>
-            Hold for {holdLength(store()!.holdMinutes)}
+        {state === 'available' && holdsOffered && store && (
+          <Button variant="gray" block className="hold-btn" disabled={hold.busy} onClick={() => setHold('POST')}>
+            Hold for {holdLength(store.holdMinutes)}
           </Button>
-        </Show>
-        <Show when={mine()}>
-          <Button variant="plain" block class="hold-btn" disabled={hold.busy()} onClick={() => setHold('DELETE')}>
+        )}
+        {mine && (
+          <Button variant="plain" block className="hold-btn" disabled={hold.busy} onClick={() => setHold('DELETE')}>
             Release Hold
           </Button>
-        </Show>
-        <Show when={hold.error()}>
-          <p class="dk-error pdp-hint" role="alert">
-            {hold.error()}
+        )}
+        {hold.error && (
+          <p className="dk-error pdp-hint" role="alert">
+            {hold.error}
           </p>
-        </Show>
-        <p class="pdp-hint">
-          {sold()
+        )}
+        <p className="pdp-hint">
+          {sold
             ? 'This piece has sold. Message us and we’ll help you find another.'
-            : state() === 'held' && p.l.hold && !mine()
-              ? p.l.hold.holder
-                ? `Held by ${p.l.hold.holder} until ${clockTime(p.l.hold.until)}.`
-                : `Another buyer has this on hold until ${clockTime(p.l.hold.until)}. Message us to be next in line.`
-              : state() === 'available' && holdsOffered()
+            : state === 'held' && l.hold && !mine
+              ? l.hold.holder
+                ? `Held by ${l.hold.holder} until ${clockTime(l.hold.until)}.`
+                : `Another buyer has this on hold until ${clockTime(l.hold.until)}. Message us to be next in line.`
+              : state === 'available' && holdsOffered
                 ? 'A hold keeps this piece off the market while you message us.'
-                : `Opens WhatsApp with a message to ${store()?.name ?? 'us'} about this piece.`}
+                : `Opens WhatsApp with a message to ${store?.name ?? 'us'} about this piece.`}
         </p>
 
-        <div class="pdp-actions">
-          <Show when={!staff()}>
-            <Button
-              variant="gray"
-              icon={isSaved(p.l.id) ? Glyph.heartFill() : Glyph.heart()}
-              onClick={save}
-              class={isSaved(p.l.id) ? 'saved' : undefined}
-            >
-              {isSaved(p.l.id) ? 'Saved' : 'Save'}
+        <div className="pdp-actions">
+          {!staff && (
+            <Button variant="gray" icon={isSaved ? Glyph.heartFill() : Glyph.heart()} onClick={save} className={isSaved ? 'saved' : undefined}>
+              {isSaved ? 'Saved' : 'Save'}
             </Button>
-          </Show>
+          )}
           <Button variant="gray" icon={Glyph.share()} onClick={share}>
-            <span aria-live="polite">{shared() ? 'Link Copied' : 'Share'}</span>
+            <span aria-live="polite">{shared ? 'Link Copied' : 'Share'}</span>
           </Button>
-          <Show when={staff()}>
-            <Button variant="gray" href={`/manage?edit=${p.l.id}`}>
+          {staff && (
+            <Button variant="gray" href={`/manage/listings/${l.id}`}>
               Edit
             </Button>
-          </Show>
+          )}
         </div>
 
-        <section class="pdp-section">
+        <section className="pdp-section">
           <h2>Details</h2>
-          <Specs l={p.l} />
+          <Specs l={l} />
         </section>
-        <Show when={p.l.notes}>
-          <section class="pdp-section">
+        {l.notes && (
+          <section className="pdp-section">
             <h2>Notes</h2>
-            <p class="notes">{p.l.notes}</p>
+            <p className="notes">{l.notes}</p>
           </section>
-        </Show>
+        )}
       </div>
     </div>
   );
 }
 
 export default function ListingPage() {
-  const params = useParams<{id: string}>();
-  const [listing, {mutate, refetch}] = createResource(
-    () => params.id,
-    id => api<Listing>(`/listings/${id}`),
-  );
-  const current = () => listing.latest ?? cached(params.id);
-  useTitle(() => (current() ? listingTitle(current()!) : undefined));
+  const {id} = useParams<{id: string}>();
+  const listing = useResource(id, i => api<Listing>(`/listings/${i}`));
+  const current = listing.data?.id === id ? listing.data : cached(id);
+  useTitle(current ? listingTitle(current) : undefined);
+  const notFound = listing.error instanceof ApiError && listing.error.status === 404;
 
   return (
     <Container>
-      <nav class="crumb">
+      <nav className="crumb">
         <a href="/">
           {Glyph.back()}
           Catalog
         </a>
       </nav>
-      <Show
-        when={current()}
-        fallback={
-          <Show when={listing.error} fallback={<div class="pdp pdp-loading" aria-busy="true" />}>
-            <EmptyState
-              title={listing.error instanceof ApiError && listing.error.status === 404 ? 'No longer available' : 'Something went wrong'}
-              action={<Button href="/">Browse the Catalog</Button>}
-            >
-              {listing.error instanceof ApiError && listing.error.status === 404
-                ? 'This piece was removed. Plenty more to see.'
-                : 'Try again in a moment.'}
-            </EmptyState>
-          </Show>
-        }
-      >
-        {l => <Detail l={l()} onChange={mutate} onExpire={() => void refetch()} />}
-      </Show>
+      {current ? (
+        <Detail key={current.id} l={current} onChange={listing.mutate} onExpire={() => void listing.refetch()} />
+      ) : listing.error ? (
+        <EmptyState title={notFound ? 'No longer available' : 'Something went wrong'} action={<Button href="/">Browse the Catalog</Button>}>
+          {notFound ? 'This piece was removed. Plenty more to see.' : 'Try again in a moment.'}
+        </EmptyState>
+      ) : (
+        <div className="pdp pdp-loading" aria-busy="true" />
+      )}
     </Container>
   );
 }

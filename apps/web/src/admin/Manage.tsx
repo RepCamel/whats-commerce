@@ -1,8 +1,8 @@
-import {me, token} from '../lib/api';
+import {useAuth} from '../lib/api';
 import {Shell} from '../components/Shell';
-import {owner, staff} from '../lib/session';
-import {onCleanup, onMount, Show, type JSX} from 'solid-js';
-import {Navigate, useLocation, useNavigate} from '@solidjs/router';
+import {Redirect, useLocation} from 'wouter';
+import {useEffect, type ReactNode} from 'react';
+import {useOwner, useStaff} from '../lib/session';
 import {applyTheme, Container, Segmented} from '@ex-operato/design-kit';
 
 const TABS = [
@@ -16,28 +16,30 @@ type Tab = (typeof TABS)[number]['value'];
 
 const ADMIN_TABS = TABS.filter(t => t.value !== '/manage/settings');
 
-export default function Manage(p: {children?: JSX.Element}) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  onMount(() => applyTheme({variant: 'app'}));
-  onCleanup(() => applyTheme({variant: 'site'}));
+export default function Manage(p: {children?: ReactNode}) {
+  const [pathname, navigate] = useLocation();
+  const token = useAuth(s => s.token);
+  const me = useAuth(s => s.me);
+  const staff = useStaff();
+  const owner = useOwner();
+  useEffect(() => {
+    applyTheme({variant: 'app'});
+    return () => applyTheme({variant: 'site'});
+  }, []);
 
-  const tab = () => ([...TABS].reverse().find(t => location.pathname.startsWith(t.value))?.value ?? '/manage') as Tab;
+  const tab = ([...TABS].reverse().find(t => pathname.startsWith(t.value))?.value ?? '/manage') as Tab;
 
+  if (!token) return <Redirect to={`/login?next=${encodeURIComponent(pathname)}`} />;
+  if (!me) return null;
+  if (!staff) return <Redirect to="/" />;
   return (
-    <Show when={token()} fallback={<Navigate href={`/login?next=${encodeURIComponent(location.pathname)}`} />}>
-      <Show when={me()}>
-        <Show when={staff()} fallback={<Navigate href="/" />}>
-          <Shell>
-            <Container>
-              <div class="manage-tabs">
-                <Segmented label="Section" value={tab()} options={owner() ? TABS : ADMIN_TABS} onChange={v => navigate(v)} />
-              </div>
-              {p.children}
-            </Container>
-          </Shell>
-        </Show>
-      </Show>
-    </Show>
+    <Shell>
+      <Container>
+        <div className="manage-tabs">
+          <Segmented label="Section" value={tab} options={owner ? TABS : ADMIN_TABS} onChange={v => navigate(v)} />
+        </div>
+        {p.children}
+      </Container>
+    </Shell>
   );
 }

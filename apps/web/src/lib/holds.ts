@@ -1,11 +1,9 @@
-import {api, me} from './api';
-import {createResource} from 'solid-js';
+import {api, me, useAuth} from './api';
 import type {Listing} from '@wc/shared';
+import {createResourceStore} from '@ex-operato/design-kit';
 
-const [holds, {mutate, refetch}] = createResource(
-  () => me()?.id,
-  () => api<Listing[]>('/holds'),
-);
-export {holds, refetch as refetchHolds};
+export const holds = createResourceStore(() => api<Listing[]>('/holds'), {key: () => me()?.id, watch: [useAuth]});
 
-export const clearHolds = () => mutate(undefined);
+export const refetchHolds = () => holds.load();
+
+export const clearHolds = () => holds.mutate(undefined);
